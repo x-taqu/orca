@@ -11,6 +11,8 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import { BotMemoryManagementSection } from './BotMemoryManagementSection'
+import { getBotMemoryManagementSearchParts } from './bot-memory-management-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 
@@ -37,6 +39,7 @@ export function BotsSettingsPane({
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])
+  const showMemoryManagement = matchesSettingsSearch(query, [getBotMemoryManagementSearchParts()])
   const enableRow = (
     <SettingsSwitchRow
       label={t('settings.bots.enable', 'Enable bots')}
@@ -89,6 +92,9 @@ export function BotsSettingsPane({
           </>
         ) : null}
       </div>
+      {enabled && showMemoryManagement ? (
+        <BotMemoryManagementSection settings={settings} updateSettings={updateSettings} />
+      ) : null}
       {showCleanup ? (
         <div className="space-y-3">
           <SettingsGroupHeader

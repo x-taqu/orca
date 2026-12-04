@@ -208,6 +208,11 @@ export type RuntimeStore = {
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     allowLocalBotSurfaceWrites?: GlobalSettings['allowLocalBotSurfaceWrites']
+    // Read by every bot's memory policy: what Orca writes in a bot's own home.
+    botMemoryManagementMode?: GlobalSettings['botMemoryManagementMode']
+    botMemoryAllowDirectEdit?: GlobalSettings['botMemoryAllowDirectEdit']
+    botMemoryPreserveAgentsMd?: GlobalSettings['botMemoryPreserveAgentsMd']
+    botMemoryDisableJournalAppend?: GlobalSettings['botMemoryDisableJournalAppend']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
     compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
     minimaxGroupId?: GlobalSettings['minimaxGroupId']

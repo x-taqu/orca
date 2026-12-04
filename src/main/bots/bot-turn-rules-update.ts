@@ -5,6 +5,7 @@
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
 import { botNameLine } from './bot-preamble'
+import type { BotCurrentRules } from './bot-turn-context-types'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
@@ -53,6 +54,29 @@ export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
 /** What a confirmed open records: the key, and whether any context it opens was given it. */
 export function botLaunchedInstructions(rules: BotTurnRules): { key: string; rebuilt: boolean } {
   return { key: botRulesKey(rules), rebuilt: rules.rebuilt }
+}
+
+/** `known` as this host has it now. A block its agent was never given leaves `held` unknown, which
+ *  sends the block on the next turn through the usual rules update. */
+export function botRulesAt(known: BotTurnRules, current: BotCurrentRules): BotTurnRules {
+  const named = { ...known, name: current.name ?? known.name }
+  if (current.block === null || current.block === named.block) {
+    return named
+  }
+  const held = named.held === botRulesKey(named) ? null : named.held
+  return { ...named, block: current.block, held }
+}
+
+/** `plan` for a bot chat with its Tools and Rules as this host renders them now: a rename or a memory
+ *  setting changed mid-chat reaches the next turn through the usual rules update. */
+export function withBotRulesAt(
+  known: BotTurnRules,
+  current: BotCurrentRules,
+  held: string | null | undefined,
+  plan: StructuredAgentSessionTurnContextPlan | null,
+  keep: (rules: BotTurnRules) => void
+): StructuredAgentSessionTurnContextPlan | null {
+  return withBotRulesUpdate(botRulesAt(known, current), held, plan, keep)
 }
 
 /** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the

@@ -2,6 +2,10 @@ import type { StructuredAgentSessionTurnContext } from '../native-chat/agent-ses
 import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
+/** What the bot is called and what this host tells it now, for a chat that launched earlier: a rename
+ *  or a memory setting changed mid-chat reaches its next turn. */
+export type BotCurrentRules = { name: string | null; block: string | null }
+
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
   /** The session's agent started; `delivered` when its instructions carried these files. */
   launched: (

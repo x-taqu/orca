@@ -13,6 +13,7 @@ import {
   type JournalItem,
   journalLines
 } from './bot-memory-journal'
+import { journalAppendDisabled } from './memory-policy/bot-memory-policy'
 
 /** How far back a pass looks the first time after a start, so closes while Orca was down count. */
 const FIRST_LOOKBACK_MS = 24 * 60 * 60 * 1000
@@ -40,6 +41,13 @@ export function createBotMemoryJournal(deps: {
   const again = new Set<string>()
 
   const pass = async (bot: Bot): Promise<void> => {
+    // The owner keeps the journal: nothing is appended. The watermark still moves, so switching
+    // back to 'orca' does not pour in every item closed while it was off.
+    if (journalAppendDisabled()) {
+      since.set(bot.id, deps.now())
+      atSince.set(bot.id, new Set())
+      return
+    }
     const from = since.get(bot.id) ?? deps.now() - FIRST_LOOKBACK_MS
     const written = atSince.get(bot.id) ?? new Set<number>()
     const closed = (await deps.closedItems(bot.id, from, written)).filter(

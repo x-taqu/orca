@@ -13,6 +13,7 @@ import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { currentBotMemoryPolicy } from './memory-policy/bot-memory-policy'
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
@@ -146,24 +147,62 @@ export function botHomeFolder(
 
 type BotHomeFile = { path: string; text: string }
 
+/** The memory rule Orca's own management needs, and the one a custom setup (direct edits) does. */
+const AGENTS_MEMORY_RULE =
+  '- Keep it current: date new lines, never store secrets. Remove or replace a line with `orca bot memory forget --fact "<its words>"`; a line taken out any other way is put back.'
+const AGENTS_MEMORY_RULE_DIRECT_EDIT =
+  '- Keep it current: date new lines, never store secrets. Edit or remove lines in MEMORY.md directly.'
+const AGENTS_OWNED_LINE =
+  'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.'
+const AGENTS_OWNED_LINE_PRESERVED =
+  'Orca writes CLAUDE.md and bot.json; edits to them are replaced. This file is yours to edit.'
+
+/** The AGENTS.md Orca writes for `bot` under each memory policy, by whether edits are direct. */
+function generatedAgentsText(
+  bot: Bot,
+  allowDirectEdit: boolean,
+  preserveAgentsMd: boolean
+): string {
+  return [
+    `# ${bot.name}`,
+    '',
+    `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
+    '',
+    '- SOUL.md says who you are and how you work. Change it only when your owner asks.',
+    '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
+    allowDirectEdit ? AGENTS_MEMORY_RULE_DIRECT_EDIT : AGENTS_MEMORY_RULE,
+    '',
+    preserveAgentsMd ? AGENTS_OWNED_LINE_PRESERVED : AGENTS_OWNED_LINE,
+    ''
+  ].join('\n')
+}
+
+/** A preserved AGENTS.md that is the owner's: present, and not exactly what Orca wrote. */
+function isPreservedAgentsText(bot: Bot, path: string, text: string): boolean {
+  return (
+    path === 'AGENTS.md' &&
+    currentBotMemoryPolicy().preserveAgentsMd &&
+    !isGeneratedAgentsText(bot, text)
+  )
+}
+
+/** Whether `text` is some AGENTS.md Orca itself generated for this bot, unchanged since. */
+export function isGeneratedAgentsText(bot: Bot, text: string): boolean {
+  return [false, true].some((allowDirectEdit) =>
+    [false, true].some(
+      (preserveAgentsMd) => generatedAgentsText(bot, allowDirectEdit, preserveAgentsMd) === text
+    )
+  )
+}
+
 /** Orca owns these and rewrites them whenever they differ. */
 export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
   const clearedLook = bot.avatarRevision ? null : undefined
+  const policy = currentBotMemoryPolicy()
   return [
     {
       path: 'AGENTS.md',
-      text: [
-        `# ${bot.name}`,
-        '',
-        `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
-        '',
-        '- SOUL.md says who you are and how you work. Change it only when your owner asks.',
-        '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
-        '- Keep it current: date new lines, never store secrets. Remove or replace a line with `orca bot memory forget --fact "<its words>"`; a line taken out any other way is put back.',
-        '',
-        'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.',
-        ''
-      ].join('\n')
+      text: generatedAgentsText(bot, policy.allowDirectEdit, policy.preserveAgentsMd)
     },
     { path: 'CLAUDE.md', text: '@AGENTS.md\n' },
     {
@@ -219,7 +258,13 @@ export async function writeBotHome(
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
-    if ((await fs.readText(path)) !== file.text) {
+    const current = await fs.readText(path)
+    // A preserved AGENTS.md is the owner's once they edited it; one still exactly as Orca wrote it
+    // follows the settings, so a bot left on the generated text never contradicts them.
+    if (current !== null && isPreservedAgentsText(bot, file.path, current)) {
+      continue
+    }
+    if (current !== file.text) {
       await fs.writeText(path, file.text)
     }
   }

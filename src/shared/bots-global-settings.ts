@@ -1,7 +1,21 @@
 import type { AvatarImageAgent } from './avatar-generation/avatar-generation-contract'
 
+/** How every bot's memory is managed: Orca's own, or a custom setup (see the flags below). */
+export const BOT_MEMORY_MANAGEMENT_MODES = ['orca', 'custom'] as const
+export type BotMemoryManagementMode = (typeof BOT_MEMORY_MANAGEMENT_MODES)[number]
+
+/** The switches a custom setup turns on; each is ignored while the mode is 'orca'. */
+export type BotMemoryPolicySettings = {
+  /** MEMORY.md is the bot's own: Orca stops putting back lines it removed and stops tagging `· from:`. */
+  botMemoryAllowDirectEdit?: boolean
+  /** A bot's AGENTS.md is written only when missing, so the owner's edits survive. */
+  botMemoryPreserveAgentsMd?: boolean
+  /** Closing an item no longer appends memory/journal/YYYY-MM.md. */
+  botMemoryDisableJournalAppend?: boolean
+}
+
 /** Settings › Bots. */
-export type BotsGlobalSettings = {
+export type BotsGlobalSettings = BotMemoryPolicySettings & {
   /** Bots (Settings › Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. */
   botsEnabled?: boolean
   /** Lets a local process outside a bot's chats (a voice session in its home, say) write that bot's
@@ -15,4 +29,6 @@ export type BotsGlobalSettings = {
   avatarGenerationAgent?: AvatarImageAgent
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
+  /** Orca's memory management for every bot unless a custom setup is chosen. */
+  botMemoryManagementMode?: BotMemoryManagementMode
 }
