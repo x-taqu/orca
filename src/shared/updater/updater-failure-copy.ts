@@ -33,6 +33,8 @@ export const UPDATER_FAILURE_COPY = {
     'The downloaded package metadata could not be verified. Quit Orca before downloading and installing the update from the official release page.',
   unknownReleaseChannel: 'Unknown release channel "{{channel}}".',
   teamUpdatePolicy: 'Your team manages Orca updates.',
+  forkUpdatesDisabled:
+    'This build does not check for, download or install updates from upstream Orca. Update it the way it was installed.',
   invalidReleaseTag: '"{{tag}}" is not a valid release tag.',
   releaseRepoNotFound: 'No releases repository found at {{repo}}.',
   releaseListFailed: 'Could not list {{channel}} builds (HTTP {{status}}).',

@@ -1,8 +1,13 @@
 // `orca bot item …`: a bot's items over `bots.items.*`. Writes run from the bot's own chat, which the
 // host checks.
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
+import {
+  BOT_LOCAL_TOKEN_FILE_NAME,
+  ORCA_BOT_TOOLS_TOKEN_FILE_ENV
+} from '../../shared/bots/bot-local-token'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -36,6 +41,7 @@ import {
   type BotItemWriteView
 } from './bot-items-format'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type Flags = HandlerContext['flags']
 const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
@@ -61,12 +67,32 @@ function print<T extends BotItemsView>(
   printResult(response, false, format)
 }
 
+/** The bot's local write token, from the file `orca bot local-token issue` leaves in its home (or the
+ *  one `ORCA_BOT_TOOLS_TOKEN_FILE` names); else the token a bot chat's launch injected, for a process
+ *  that inherited it. Never sent to another environment, which would learn a token it cannot use. */
+async function localWriteBotToken(
+  client: { isRemote: boolean },
+  cwd: string
+): Promise<{ botToken?: string }> {
+  if (client.isRemote) {
+    return {}
+  }
+  const named = process.env[ORCA_BOT_TOOLS_TOKEN_FILE_ENV]?.trim()
+  const file = named ? resolve(cwd, named) : join(cwd, BOT_LOCAL_TOKEN_FILE_NAME)
+  const filed = (await readFile(file, 'utf8').catch(() => null))?.trim()
+  if (filed) {
+    return { botToken: filed }
+  }
+  const injected = readInjectedBotToken()
+  return injected ? { botToken: injected } : {}
+}
+
 async function write(
-  { client, json, flags }: HandlerContext,
+  { client, json, flags, cwd }: HandlerContext,
   method: string,
   params: Record<string, unknown> & { expectedVersion?: number }
 ): Promise<void> {
-  const request = { ...callerChat(), ...params }
+  const request = { ...callerChat(), ...(await localWriteBotToken(client, cwd)), ...params }
   const result =
     params.expectedVersion === undefined
       ? await callBots<BotItemWriteView>(client, method, request)

@@ -45,13 +45,17 @@ export async function commentAsMaker(
     throw new BotItemError('invalid_argument', 'A comment needs its text.')
   }
   const chat = validatedChat ?? (await requireMakerCommentChat(runtime, item))
-  const sent = await sendItemRequest(context, {
-    type: 'status',
-    to: `orca_session_id:${chat.sessionId}`,
-    chatPicked: true,
-    messageId: `msg_item_${randomUUID().replaceAll('-', '')}`,
-    ...botItemMakerCommentMail(item, writer.bot.name, text, images)
-  })
+  const sent = await sendItemRequest(
+    context,
+    {
+      type: 'status',
+      to: `orca_session_id:${chat.sessionId}`,
+      chatPicked: true,
+      messageId: `msg_item_${randomUUID().replaceAll('-', '')}`,
+      ...botItemMakerCommentMail(item, writer.bot.name, text, images)
+    },
+    writer
+  )
   try {
     return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
   } finally {

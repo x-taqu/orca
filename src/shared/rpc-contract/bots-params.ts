@@ -71,6 +71,12 @@ export const BotChatReset = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot local-token issue|revoke`: a token file for a local session outside the bot's chats. */
+export const BotLocalToken = lazyZodSchema(() =>
+  z.object({ botId: requiredString('Missing bot id') })
+)
+export type BotLocalTokenParams = z.infer<typeof BotLocalToken>
+
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>

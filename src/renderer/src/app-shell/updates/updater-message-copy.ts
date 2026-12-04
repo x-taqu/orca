@@ -115,6 +115,8 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     ),
   teamUpdatePolicy: () =>
     translate('updates.failure.teamUpdatePolicy', 'Your team manages Orca updates.'),
+  forkUpdatesDisabled: () =>
+    translate('updates.failure.forkUpdatesDisabled', UPDATER_FAILURE_COPY.forkUpdatesDisabled),
   unknownReleaseChannel: (param) => {
     const channel = param('channel')
     return channel === null

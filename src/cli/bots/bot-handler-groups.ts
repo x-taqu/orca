@@ -37,6 +37,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-items.js')).BOT_ITEM_HANDLERS
   },
   {
+    name: 'bot-local-token',
+    keys: ['bot local-token issue', 'bot local-token revoke'],
+    load: async () => (await import('./bot-local-token.js')).BOT_LOCAL_TOKEN_HANDLERS
+  },
+  {
     name: 'bot-import',
     keys: ['bot import sources', 'bot import read', 'bot import plan', 'bot import done'],
     load: async () => (await import('./bot-import.js')).BOT_IMPORT_HANDLERS

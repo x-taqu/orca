@@ -20,6 +20,8 @@ export type BotItemWriter = {
   /** The calling session itself (a /clear moves it on; the chat id is its lineage's root). */
   sessionId: string
   source: BotItemSource
+  /** Set for a verified local session outside the bot's chats; the write is audited as such. */
+  localSurface?: true
 }
 
 type CallerRuntime = Pick<
@@ -27,9 +29,9 @@ type CallerRuntime = Pick<
   'bots' | 'lookAround' | 'botItems' | 'getOrchestrationDb'
 >
 
-const ONLY_BOT_CHATS =
+export const ONLY_BOT_CHATS =
   "Only a bot writes items, from one of its own chats. Run this from the bot's chat; your owner changes items in Orca."
-const BACKGROUND_READ_ONLY =
+export const BACKGROUND_READ_ONLY =
   'Look around and Tidy-up runs read items but never change them. Suggest the change instead.'
 
 /** The session a caller claims, honored only from this host's own CLI. */
@@ -60,15 +62,21 @@ export function itemsReader(
   return bot
 }
 
-/** The writing bot and chat; refused for anything but a bot's own chat on this host. */
-export function itemsWriter(
+/** A session's bot-chat write, or why it gets none; a local token path asks before it refuses. */
+type BotChatWrite =
+  | { kind: 'writer'; writer: BotItemWriter }
+  | { kind: 'background' }
+  | { kind: 'other' }
+
+/** The bot chat a session writes as, if it is one: the same checks itemsWriter makes. */
+export function botChatWriteOf(
   callerSessionId: string | undefined,
   context: Pick<RpcContext, 'runtime' | 'pairedDeviceId'>
-): BotItemWriter {
+): BotChatWrite {
   const runtime: CallerRuntime = context.runtime
   const sessionId = claimedSession(callerSessionId, context)
   if (!sessionId || !runtime.bots.enabled()) {
-    throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
+    return { kind: 'other' }
   }
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId) ?? null
@@ -77,25 +85,43 @@ export function itemsWriter(
     runtime.lookAround.botOfTidyUp(sessionId) !== null ||
     (record !== null && isBotBackgroundRun(runtime.lookAround, record))
   if (background) {
-    throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
+    return { kind: 'background' }
   }
   const bot = botOfSession(runtime.bots, sessionId)
   if (!bot || !store || !record || !isOrcaSessionId(sessionId)) {
-    throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
+    return { kind: 'other' }
   }
   const rootOf = createCanonicalOrcaSessionResolver(store)
   const root = (id: string) => (isOrcaSessionId(id) ? rootOf(id) : id)
   if (!isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
-    throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
+    return { kind: 'other' }
   }
   const chatId = root(sessionId)
   return {
-    bot,
-    actor: { kind: 'bot', botId: bot.id, chatId },
-    sessionId,
-    // Read only by writes that make an item or ask on one: it lists the bot's thread chats and runs.
-    get source() {
-      return runtime.botItems.chatSource(bot, chatId, root, record?.conversationName ?? null)
+    kind: 'writer',
+    writer: {
+      bot,
+      actor: { kind: 'bot', botId: bot.id, chatId },
+      sessionId,
+      // Read only by writes that make an item or ask on one: it lists the bot's thread chats and runs.
+      get source() {
+        return runtime.botItems.chatSource(bot, chatId, root, record?.conversationName ?? null)
+      }
     }
   }
+}
+
+/** The writing bot and chat; refused for anything but a bot's own chat on this host. */
+export function itemsWriter(
+  callerSessionId: string | undefined,
+  context: Pick<RpcContext, 'runtime' | 'pairedDeviceId'>
+): BotItemWriter {
+  const resolved = botChatWriteOf(callerSessionId, context)
+  if (resolved.kind === 'background') {
+    throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
+  }
+  if (resolved.kind === 'other') {
+    throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
+  }
+  return resolved.writer
 }
