@@ -4,6 +4,7 @@ import type { UpdateInstallTrigger } from './updater-state'
 import type { TeamUpdateRestartScope } from './team-update-restart-record'
 import { TeamUpdateRestartController } from './team-update-restart'
 import { UpdaterRemoteStatus } from './updater-remote-status'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 
 const DEFAULT_RESTART_DEADLINE_HOURS = 24
 
@@ -35,8 +36,18 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
         })
       }
     },
-    install: (isCurrent) => this.quitAndInstall('team-policy', isCurrent)
+    install: (isCurrent) => {
+      // A fork never restarts itself for an upstream release, even one a team policy requires.
+      if (this.forkBlocksUpstreamRestart()) {
+        return
+      }
+      this.quitAndInstall('team-policy', isCurrent)
+    }
   })
+
+  private forkBlocksUpstreamRestart(): boolean {
+    return FORK_DISABLES_UPSTREAM_UPDATES && this.activeUpdateSource === 'release'
+  }
 
   snoozeRequiredUpdate(): Promise<void> {
     return this.teamRestart.snooze()
@@ -81,6 +92,9 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
   }
 
   protected publishRequiredDownload(status: Extract<UpdateStatus, { state: 'downloaded' }>): void {
+    if (this.forkBlocksUpstreamRestart()) {
+      return
+    }
     this.lastTeamDownload = status.version
     this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
     void this.teamRestart.verified(status.version, app.getVersion()).catch((error) => {

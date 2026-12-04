@@ -28,7 +28,8 @@ import { readAgentSessionRecordStore } from '../../orchestration/addressing/sess
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { botItemOwnerActor } from './bots-caller-gates'
-import { itemsReader, itemsWriter } from './bots-items-caller'
+import { itemsReader, itemsWriter, type BotItemWriter } from './bots-items-caller'
+import { auditLocalSurfaceWrite } from './bots-items-local-surface'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
@@ -157,7 +158,7 @@ async function runReassign(
   target: BotItemReassignTarget,
   actor: Parameters<ReturnType<OrcaRuntimeService['botItems']['store']>['reassign']>[2],
   base: { note?: string; expectedVersion?: number },
-  writerSessionId?: string
+  writer?: BotItemWriter
 ) {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -188,15 +189,16 @@ async function runReassign(
     return { item: shown!, eventId: null, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
-  if (writerSessionId) {
+  if (writer) {
     runtime.botItems.numbers.saw(updated.number)
+    auditLocalSurfaceWrite(writer, updated.number)
   }
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
   runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
   const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
-  if (writerSessionId && out.eventId !== null) {
-    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown!.links)
+  if (writer && out.eventId !== null) {
+    await noteBotItemWrite(store, writer.sessionId, updated, out.eventId, shown!.links)
   }
   if (out.eventId !== null && target.kind === 'bot') {
     await runtime.botItems.sendOwedMail()
@@ -210,7 +212,7 @@ const REASSIGN = defineMethod({
   params: BotItemsReassign,
   handler: async (params, context) => {
     const { runtime } = context
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const item = await resolveItem(runtime.botItems.store(), params.item)
     assertBotItemOwnerWrite(item, writer.actor)
     assertBotItemVersion(item, params.expectedVersion)
@@ -242,7 +244,7 @@ const REASSIGN = defineMethod({
       target,
       writer.actor,
       { note: params.note, expectedVersion: params.expectedVersion },
-      writer.sessionId
+      writer
     )
   }
 })

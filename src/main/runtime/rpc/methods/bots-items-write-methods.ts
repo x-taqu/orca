@@ -50,7 +50,7 @@ const SET = defineMethod({
   permission: 'workspace',
   params: BotItemsSet,
   handler: async (params, context) => {
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const { expectedVersion, title, description, doneMeans, status, note, reason } = params
@@ -117,7 +117,7 @@ const COMMENT = defineMethod({
   permission: 'workspace',
   params: BotItemsComment,
   handler: async (params, context) => {
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
@@ -145,7 +145,7 @@ const DONE = defineMethod({
   permission: 'workspace',
   params: BotItemsDone,
   handler: async (params, context) => {
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -159,7 +159,7 @@ const CANCEL = defineMethod({
   permission: 'workspace',
   params: BotItemsCancel,
   handler: async (params, context) => {
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -173,7 +173,7 @@ const LINK = defineMethod({
   permission: 'workspace',
   params: BotItemsLink,
   handler: async (params, context) => {
-    const writer = writerOf(params, context)
+    const writer = await writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const db = context.runtime.getOrchestrationDb()

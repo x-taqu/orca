@@ -4,7 +4,8 @@ import type { CommandSpec } from '../discovery/command-spec'
 // Hidden until the bot preamble teaches them; the owner's panel comes with it.
 const ITEM_NOTES = [
   "Run from a bot's chat: the item belongs to that bot and chat. Numbers are per computer; --environment reads another one.",
-  'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.'
+  'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.',
+  "Outside a bot's chats, a local session started in a bot home reads that bot's local write token (its `.orca-bot-token` file, or the one `ORCA_BOT_TOOLS_TOKEN_FILE` names) and writes as that bot only while Settings > Bots > Allow local sessions to write items as a bot is on; the item goes to the bot's Home Chat, and commands from a paired device never write this way. `orca bot local-token issue` writes that file."
 ]
 
 const WRITE_FLAGS = GLOBAL_FLAGS

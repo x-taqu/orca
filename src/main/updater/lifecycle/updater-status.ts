@@ -6,6 +6,7 @@ import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-upda
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
   protected isTeamUpdatesDisabled(): boolean {
@@ -30,11 +31,13 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
   }
 
   protected areBackgroundUpdateChecksEnabled(): boolean {
-    return this.getEffectiveAutomaticUpdateMode() !== 'off'
+    // Why: this is a fork build; stablyai/orca's official releases must never replace it, so no
+    // automatic check or download runs (a manual check keeps working for this build's own feed).
+    return !FORK_DISABLES_UPSTREAM_UPDATES && this.getEffectiveAutomaticUpdateMode() !== 'off'
   }
 
   protected isAutomaticDownloadAndInstallEnabled(): boolean {
-    return this.getEffectiveAutomaticUpdateMode() === 'auto'
+    return !FORK_DISABLES_UPSTREAM_UPDATES && this.getEffectiveAutomaticUpdateMode() === 'auto'
   }
 
   protected clearAutomaticUpdateTimers(): void {

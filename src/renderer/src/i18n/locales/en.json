@@ -2018,7 +2018,9 @@
       "soulStats": "{{lines}} lines · {{words}} words",
       "soulDoubleClickHint": "Double-click to edit",
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
-      "teamDisabled": "Bots are turned off by your team."
+      "teamDisabled": "Bots are turned off by your team.",
+      "allowLocalSurfaceWrites": "Allow local sessions to write items as a bot",
+      "allowLocalSurfaceWritesDescription": "Lets a local program or agent that holds a bot’s Orca token, such as a voice session started in its home, add and change that bot’s items outside its chats. Off by default; commands from a paired device never write this way."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -27043,7 +27045,8 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-      "teamUpdatePolicy": "Your team manages Orca updates."
+      "teamUpdatePolicy": "Your team manages Orca updates.",
+      "forkUpdatesDisabled": "This build does not check for, download or install updates from upstream Orca. Update it the way it was installed."
     },
     "automatic": {
       "downloading": "Downloading Orca {{version}}…",

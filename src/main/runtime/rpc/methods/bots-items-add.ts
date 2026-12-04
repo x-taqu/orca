@@ -18,6 +18,7 @@ import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import { keptAskers } from './bots-items-close-acts-for'
+import { localSurfaceCaller } from './bots-items-local-surface'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
@@ -34,10 +35,13 @@ export async function addItem(
   context: RpcContext
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
-  const writer = writerOf(params, context)
+  const writer = await writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor } = await turnStart(context, writer)
+  // An outside local session has no turn of its own, so it attributes nothing to the Home Chat's last.
+  const { startedIn, actsFor } = writer.localSurface
+    ? { startedIn: null, actsFor: null }
+    : await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -60,14 +64,18 @@ export async function addItem(
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
-  const sent = await sendItemRequest(context, {
-    type: 'handoff',
-    to: params.chat
-      ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-      : `bot:${target.name}`,
-    messageId: `msg_item_${uid.replaceAll('-', '')}`,
-    ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
-  })
+  const sent = await sendItemRequest(
+    context,
+    {
+      type: 'handoff',
+      to: params.chat
+        ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+        : `bot:${target.name}`,
+      messageId: `msg_item_${uid.replaceAll('-', '')}`,
+      ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
+    },
+    writer
+  )
   try {
     const chatId = runtime.botItems.chatRootOf(sent.landed)
     const title = runtime.botItems.chatTitleOf(chatId)
@@ -140,11 +148,15 @@ export async function sendItemRequest(
     subject: string
     body: string
     chatPicked?: boolean
-  }
+  },
+  /** An external local writer sends as its verified Home Chat, never as a caller beside it. */
+  writer?: BotItemWriter
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
-  const caller = sessionCallerOf(context.orchestrationCaller)
+  const caller = writer?.localSurface
+    ? localSurfaceCaller(writer)
+    : sessionCallerOf(context.orchestrationCaller)
   if (!caller) {
     throw new BotItemError('invalid_argument', "Run this from the bot's chat.")
   }

@@ -23,7 +23,13 @@ import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
-import { itemsWriter, type BotItemWriter } from './bots-items-caller'
+import {
+  botChatWriteOf,
+  BACKGROUND_READ_ONLY,
+  ONLY_BOT_CHATS,
+  type BotItemWriter
+} from './bots-items-caller'
+import { auditLocalSurfaceWrite, localBotSurfaceWriter } from './bots-items-local-surface'
 import { botItemsForClient } from './bots-items-waiting-compat'
 
 export type BotItemWriteResult = {
@@ -36,20 +42,32 @@ export type BotItemWriteResult = {
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
- *  the host verified; a different `callerSessionId` is refused. */
-export function writerOf(params: { callerSessionId?: string }, context: RpcContext): BotItemWriter {
+ *  the host verified; a different `callerSessionId` is refused. A session that is not a bot's own chat
+ *  may still write with its bot's token while the owner allows it (bots-items-local-surface); a Look
+ *  around or Tidy-up run never does. */
+export async function writerOf(
+  params: { callerSessionId?: string; botToken?: string },
+  context: RpcContext
+): Promise<BotItemWriter> {
   context.runtime.bots.assertEnabled()
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
-  if (
-    !sessionId ||
-    (params.callerSessionId !== undefined && params.callerSessionId !== sessionId)
-  ) {
-    throw new BotItemError(
-      'invalid_argument',
-      "Only a bot writes items, from one of its own chats. Run this from the bot's chat."
-    )
+  if (sessionId) {
+    if (params.callerSessionId !== undefined && params.callerSessionId !== sessionId) {
+      throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
+    }
+    const botChat = botChatWriteOf(sessionId, context)
+    if (botChat.kind === 'writer') {
+      return botChat.writer
+    }
+    if (botChat.kind === 'background') {
+      throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
+    }
   }
-  return itemsWriter(sessionId, context)
+  const local = await localBotSurfaceWriter(params, context)
+  if (local) {
+    return local
+  }
+  throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
 }
 
 /** The item a number (as the CLI shows it) or uid names on this host. */
@@ -84,6 +102,7 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
+  auditLocalSurfaceWrite(writer, record.number)
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {

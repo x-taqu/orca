@@ -17,14 +17,23 @@ import {
 import { UpdaterRequiredRestart } from './updater-required-restart'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import type { UpdateInstallTrigger } from './updater-state'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 
 export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Upstream releases never reach this fork: no offer, download, install or restart for one. */
+  private upstreamUpdatesBlocked(): boolean {
+    return FORK_DISABLES_UPSTREAM_UPDATES && this.activeUpdateSource === 'release'
+  }
 
   protected quitAndInstall(
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
+    if (this.upstreamUpdatesBlocked()) {
+      return
+    }
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
@@ -71,6 +80,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     status: UpdateStatus,
     { eligible, backgroundCheck }: { eligible: boolean; backgroundCheck: boolean }
   ): void {
+    if (this.upstreamUpdatesBlocked()) {
+      return
+    }
     if (status.state === 'available' && this.holdUpdateForTeamPolicy(status.version)) {
       return
     }
@@ -131,6 +143,10 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   }
 
   protected publishDownloadStatus(status: UpdateStatus): void {
+    // An upstream download that started before this build's policy is never announced or installed.
+    if (this.upstreamUpdatesBlocked()) {
+      return
+    }
     if (status.state === 'downloading' && this.isRequiredTeamUpdate(status.version)) {
       this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
       return
@@ -181,6 +197,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   }
 
   protected downloadUpdate(automatic = false): void {
+    if (this.upstreamUpdatesBlocked()) {
+      return
+    }
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||

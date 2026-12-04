@@ -23,7 +23,13 @@ import {
 // `orca bot item`: run from a bot's chat, the bot and chat are the caller's; `item` is the number the
 // CLI shows, or the item's uid.
 
-const Caller = { callerSessionId: OptionalString, retryRequest: OptionalString }
+const Caller = {
+  callerSessionId: OptionalString,
+  /** The bot's own Orca token, which a local session outside its chats may present instead of a
+   *  calling chat. Verified host-side; a paired device is still refused. */
+  botToken: OptionalString,
+  retryRequest: OptionalString
+}
 const Item = requiredString('Name the item by its number.')
 /** `--file`: absolute paths on the bot's host, copied into the item chat's attachment store. */
 const Files = lazyZodSchema(() =>

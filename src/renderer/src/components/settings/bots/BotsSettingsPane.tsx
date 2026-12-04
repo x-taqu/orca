@@ -58,17 +58,35 @@ export function BotsSettingsPane({
       <div>
         {enableRow}
         {enabled ? (
-          <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
-            description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
-            )}
-            checked={!settings.skipNewHomeChatConfirm}
-            onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
-            }
-          />
+          <>
+            <SettingsSwitchRow
+              label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+              description={t(
+                'settings.bots.askNewHomeChatDescription',
+                'Confirm before New Home Chat replaces the conversation a bot carries.'
+              )}
+              checked={!settings.skipNewHomeChatConfirm}
+              onChange={() =>
+                updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+              }
+            />
+            <SettingsSwitchRow
+              label={t(
+                'settings.bots.allowLocalSurfaceWrites',
+                'Allow local sessions to write items as a bot'
+              )}
+              description={t(
+                'settings.bots.allowLocalSurfaceWritesDescription',
+                'Lets a local program or agent that holds a bot’s Orca token, such as a voice session started in its home, add and change that bot’s items outside its chats. Off by default; commands from a paired device never write this way.'
+              )}
+              checked={settings.allowLocalBotSurfaceWrites === true}
+              onChange={() =>
+                updateSettings({
+                  allowLocalBotSurfaceWrites: settings.allowLocalBotSurfaceWrites !== true
+                })
+              }
+            />
+          </>
         ) : null}
       </div>
       {showCleanup ? (

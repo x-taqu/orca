@@ -11,6 +11,7 @@ import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -52,6 +53,15 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     }
     if (options?.localBuild) {
       void this.checkForLocalBuildFromMenu()
+      return
+    }
+    if (FORK_DISABLES_UPSTREAM_UPDATES) {
+      // This fork has no upstream feed; a release check would only fetch stablyai/orca's.
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('forkUpdatesDisabled'),
+        userInitiated: true
+      })
       return
     }
     if (options?.targetTag && options.channel) {
