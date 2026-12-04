@@ -170,7 +170,9 @@ export async function sendItemRequest(
       routing: { run: undefined },
       messageId: mail.messageId,
       holdNudge: true,
-      chatPicked: mail.chatPicked
+      chatPicked: mail.chatPicked,
+      // An outside local session has no turn: the Home Chat's last one belongs to whoever typed there.
+      ...(writer?.localSurface ? { independentTurn: true as const } : {})
     }
   )
   const message = sent ? db.getMessageById(mail.messageId) : undefined

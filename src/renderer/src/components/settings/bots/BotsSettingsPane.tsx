@@ -77,7 +77,7 @@ export function BotsSettingsPane({
               )}
               description={t(
                 'settings.bots.allowLocalSurfaceWritesDescription',
-                'Lets a local program or agent that holds a bot’s Orca token, such as a voice session started in its home, add and change that bot’s items outside its chats. Off by default; commands from a paired device never write this way.'
+                'Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way.'
               )}
               checked={settings.allowLocalBotSurfaceWrites === true}
               onChange={() =>

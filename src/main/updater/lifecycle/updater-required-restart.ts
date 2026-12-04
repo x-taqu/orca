@@ -38,16 +38,12 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
     },
     install: (isCurrent) => {
       // A fork never restarts itself for an upstream release, even one a team policy requires.
-      if (this.forkBlocksUpstreamRestart()) {
+      if (this.forkBlocksUpstreamRelease()) {
         return
       }
       this.quitAndInstall('team-policy', isCurrent)
     }
   })
-
-  private forkBlocksUpstreamRestart(): boolean {
-    return FORK_DISABLES_UPSTREAM_UPDATES && this.activeUpdateSource === 'release'
-  }
 
   snoozeRequiredUpdate(): Promise<void> {
     return this.teamRestart.snooze()
@@ -77,6 +73,7 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
     if (this.autoUpdater && this.implicitInstallOnQuit) {
       const version = this.getPendingInstallVersion()
       this.autoUpdater.autoInstallOnAppQuit =
+        !this.forkBlocksUpstreamRelease() &&
         !this.isMacStagingDeferredToInstall() &&
         !this.shouldDeferTeamMacStaging() &&
         this.lastTeamDownload !== version &&
@@ -91,8 +88,13 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
       : { requiredByTeam: true }
   }
 
+  /** An upstream release never reaches this fork: not as an offer, a download, an install or a restart. */
+  protected forkBlocksUpstreamRelease(): boolean {
+    return FORK_DISABLES_UPSTREAM_UPDATES && this.activeUpdateSource === 'release'
+  }
+
   protected publishRequiredDownload(status: Extract<UpdateStatus, { state: 'downloaded' }>): void {
-    if (this.forkBlocksUpstreamRestart()) {
+    if (this.forkBlocksUpstreamRelease()) {
       return
     }
     this.lastTeamDownload = status.version

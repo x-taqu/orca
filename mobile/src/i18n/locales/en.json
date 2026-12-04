@@ -285,6 +285,7 @@
       "connectionPreview": "Connects to {{endpoint}}",
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
+      "updateStepsNoUpstreamUpdates": "This build never installs upstream Orca releases; update it the way it was installed.",
       "updateStepsServer": "Update Orca on the server, then restart it.",
       "orcaVersion": "Orca version",
       "computerNotFound": "This computer isn’t on this phone.",

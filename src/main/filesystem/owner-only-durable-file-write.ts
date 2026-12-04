@@ -13,18 +13,30 @@ import { durableWriteTempPath, syncDirectory } from './durable-file-write'
 const WINDOWS_STAGING_FOLDER = '.owner-only-staging'
 const stagingReady = new Map<string, Promise<string>>()
 
+// Why: a secret must never be stored fail-open, so `requireOwnerOnly` turns a missing or unappliable
+// owner-only DACL into a refusal instead of a plain write.
+const OWNER_ONLY_UNAVAILABLE =
+  'Windows owner-only file protection is unavailable, so its contents could be read by another user.'
+
 /** The async counterpart of writeSecureFile: the contents only ever land in a file other users can't
  *  read (0o600, or an owner-only DACL on Windows; without the Windows addon, a plain write as there).
- *  Throws, writing nothing, when Windows can't restrict it. */
+ *  Throws, writing nothing, when Windows can't restrict it. `requireOwnerOnly` also refuses when the
+ *  addon is absent, so a secret is never stored fail-open. */
 export async function writeOwnerOnlyFileDurable(
   finalPath: string,
-  contents: string
+  contents: string,
+  options: { requireOwnerOnly?: boolean } = {}
 ): Promise<void> {
+  const windows = process.platform === 'win32'
   const directory = dirname(finalPath)
   await mkdir(directory, { recursive: true, mode: 0o700 })
-  const windows = process.platform === 'win32'
   const tmpPath = windows
-    ? durableWriteTempPath(join(await windowsStaging(directory), basename(finalPath)))
+    ? durableWriteTempPath(
+        join(
+          await windowsStaging(directory, options.requireOwnerOnly === true),
+          basename(finalPath)
+        )
+      )
     : durableWriteTempPath(finalPath)
   let renamed = false
   try {
@@ -36,8 +48,16 @@ export async function writeOwnerOnlyFileDurable(
       await handle.close()
     }
     // Protected before it is published, so a later change to the parent's inheritance never reaches it.
-    if (windows && !(await restrictWindowsFile(tmpPath)) && windowsSecurityLoaded()) {
-      throw new Error(`Could not restrict ${tmpPath} to its owner`)
+    if (
+      windows &&
+      !(await restrictWindowsFile(tmpPath)) &&
+      (windowsSecurityLoaded() || options.requireOwnerOnly)
+    ) {
+      throw new Error(
+        options.requireOwnerOnly
+          ? `${OWNER_ONLY_UNAVAILABLE} Nothing was written to ${finalPath}.`
+          : `Could not restrict ${tmpPath} to its owner`
+      )
     }
     await renameFileWithWindowsRetryAsync(tmpPath, finalPath)
     renamed = true
@@ -50,21 +70,27 @@ export async function writeOwnerOnlyFileDurable(
 }
 
 /** The directory's owner-only staging folder, restricted and swept of earlier runs' leftovers once. */
-function windowsStaging(directory: string): Promise<string> {
-  let ready = stagingReady.get(directory)
+function windowsStaging(directory: string, requireOwnerOnly: boolean): Promise<string> {
+  const key = `${requireOwnerOnly ? 'strict:' : ''}${directory}`
+  let ready = stagingReady.get(key)
   if (!ready) {
-    ready = prepareWindowsStaging(join(directory, WINDOWS_STAGING_FOLDER))
-    stagingReady.set(directory, ready)
+    ready = prepareWindowsStaging(join(directory, WINDOWS_STAGING_FOLDER), requireOwnerOnly)
+    stagingReady.set(key, ready)
     // A failure is retried by the next write.
-    ready.catch(() => stagingReady.delete(directory))
+    ready.catch(() => stagingReady.delete(key))
   }
   return ready
 }
 
-async function prepareWindowsStaging(staging: string): Promise<string> {
+/** Runs before any content is staged, so a refused owner-only write leaves no readable copy. */
+async function prepareWindowsStaging(staging: string, requireOwnerOnly: boolean): Promise<string> {
   await mkdir(staging, { recursive: true })
-  if (!(await restrictWindowsDirectory(staging)) && windowsSecurityLoaded()) {
-    throw new Error(`Could not restrict ${staging} to its owner`)
+  if (!(await restrictWindowsDirectory(staging)) && (windowsSecurityLoaded() || requireOwnerOnly)) {
+    throw new Error(
+      requireOwnerOnly
+        ? `${OWNER_ONLY_UNAVAILABLE} Nothing was written.`
+        : `Could not restrict ${staging} to its owner`
+    )
   }
   await removeStaleOwnerOnlyStaging(dirname(staging))
   return staging

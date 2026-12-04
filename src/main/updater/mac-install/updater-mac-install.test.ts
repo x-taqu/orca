@@ -5,6 +5,10 @@ import { UpdaterSetup } from '../lifecycle/updater-setup'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from '../lifecycle/updater-state'
 import { beginMacUpdateDownload, isMacInstallerReady } from './updater-mac-install'
 
+// These macOS staging paths are only reachable when upstream updates are on; a fork build ships with
+// them off, so this file tests the staging logic itself with the fork policy off.
+vi.mock('../releases/updater-fork-policy', () => ({ FORK_DISABLES_UPSTREAM_UPDATES: false }))
+
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   return {
@@ -41,6 +45,8 @@ afterEach(() => {
   beginMacUpdateDownload()
 })
 
+// macOS only: the staging timers run there alone. The file's fork-policy mock above turns upstream
+// updates on, so the staging paths these tests cover are reachable as they are on that build.
 it.runIf(process.platform === 'darwin')(
   'keeps a timed-out attempt as the only owner of native staging',
   async () => {

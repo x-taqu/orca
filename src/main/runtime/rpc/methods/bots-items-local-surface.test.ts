@@ -2,13 +2,14 @@
 // call, and the bot's own local write token. The write always belongs to the bot's Home Chat, so a
 // session id the caller names never makes another chat its author, and the token store is separate
 // from the tool relay a bot's chats use.
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { RpcContext } from '../core'
 import type * as BotToolRelayModule from '../../../bots/tool-relay/bot-tool-relay'
+import type * as ProfilePathsModule from '../../../orca-profiles/profile-storage-paths'
 import { issueLocalBotToken, revokeLocalBotToken } from '../../../bots/bot-local-token'
 import { localBotSurfaceWriter, localSurfaceCaller } from './bots-items-local-surface'
 import { writerOf } from './bots-items-write-support'
@@ -33,6 +34,13 @@ vi.mock('../../../bots/tool-relay/bot-tool-relay', async (actual) => {
 const homeBox = vi.hoisted(() => ({ folder: '' }))
 vi.mock('../../../bots/bot-home', () => ({
   botHomeFolder: (bot: { folder: string }) => `${homeBox.folder}/${bot.folder}`
+}))
+
+// The token files live in Orca's profile data, never a bot's home.
+const profileBox = vi.hoisted(() => ({ directory: '' }))
+vi.mock('../../../orca-profiles/profile-storage-paths', async (actual) => ({
+  ...(await actual<typeof ProfilePathsModule>()),
+  getProfileUserDataPath: () => profileBox.directory
 }))
 
 type Relay = BotToolRelayModule.BotToolRelay
@@ -108,17 +116,18 @@ async function tokenFor(bot: Pick<Bot, 'id' | 'folder'>): Promise<string> {
 
 describe('local bot surface writes', () => {
   let token: string
-  let home: string
+  let profile: string
 
   beforeEach(async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {})
-    home = await mkdtemp(join(tmpdir(), 'orca-bot-home-'))
-    homeBox.folder = home
+    profile = await mkdtemp(join(tmpdir(), 'orca-profile-'))
+    profileBox.directory = profile
+    homeBox.folder = join(profile, 'bots-home')
     token = await tokenFor(BOT)
   })
 
   afterEach(async () => {
-    await rm(home, { recursive: true, force: true })
+    await rm(profile, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
 
@@ -140,7 +149,20 @@ describe('local bot surface writes', () => {
   it('is refused for a token this host never issued', async () => {
     await expect(
       localBotSurfaceWriter({ botToken: 'guessed-token' }, context({ allow: true }))
-    ).rejects.toThrow(/token has ended/)
+    ).rejects.toThrow(/not the current local token of any bot/)
+  })
+
+  it('is refused for a token forged into the bot’s home', async () => {
+    // The bot's own tools can write its home, so a token file there names no bot.
+    const homeTokenFile = join(homeBox.folder, BOT.folder, '.orca-bot-token')
+    await mkdir(dirname(homeTokenFile), { recursive: true })
+    await writeFile(homeTokenFile, 'forged-token\n', 'utf8')
+    await expect(
+      localBotSurfaceWriter({ botToken: 'forged-token' }, context({ allow: true }))
+    ).rejects.toThrow(/not the current local token of any bot/)
+    await expect(
+      localBotSurfaceWriter({ botToken: token }, context({ allow: true }))
+    ).resolves.toMatchObject({ bot: { id: BOT.id } })
   })
 
   it('is refused with no token at all, as before', async () => {
@@ -217,9 +239,10 @@ describe('local bot surface writes', () => {
     expect(localSurfaceCaller({ bot: BOT, sessionId: HOME, localSurface: undefined })).toBeNull()
   })
 
-  it('issues and revokes the token file a local session reads', async () => {
+  it('issues and revokes both token files outside the bot’s home', async () => {
     const { token: issued, tokenFile } = await issueLocalBotToken(BOT)
     expect((await readFile(tokenFile, 'utf8')).trim()).toBe(issued)
+    expect(tokenFile.startsWith(profileBox.directory)).toBe(true)
     // The issued token writes as the bot.
     await expect(
       localBotSurfaceWriter({ botToken: issued }, context({ allow: true }))
@@ -230,7 +253,7 @@ describe('local bot surface writes', () => {
     // A revoked token writes nothing.
     await expect(
       localBotSurfaceWriter({ botToken: issued }, context({ allow: true }))
-    ).rejects.toThrow(/token has ended/)
+    ).rejects.toThrow(/not the current local token of any bot/)
   })
 
   it('leaves a running chat’s tool-relay grant untouched when it issues or revokes', async () => {

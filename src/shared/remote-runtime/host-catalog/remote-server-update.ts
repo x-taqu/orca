@@ -20,6 +20,7 @@ export type RemoteServerUpdateSupport = {
     | 'unpackaged-build'
     | 'updater-unavailable'
     | 'pinned-update-unsupported'
+    | 'upstream-updates-disabled'
     | 'updates-disabled-by-policy'
 }
 

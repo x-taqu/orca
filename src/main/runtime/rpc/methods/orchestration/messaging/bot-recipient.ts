@@ -139,6 +139,8 @@ export type ActingSender = {
   triggeredBy?: AutomationTriggeredBy | null
   /** A bot's worker's Dispatch: it acts for its conversation's record, not another asker's newer turn. */
   worker?: string
+  /** The sender has no turn of its own, so nothing its chat's last turn carried is inherited. */
+  independentTurn?: true
 }
 
 const OWNER_TURN: BotActingTurn = {
@@ -192,6 +194,9 @@ export type ActingMail = {
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
+  /** The sender has no turn of its own: a verified local session sends as the chat it acts for, but
+   *  that chat's last turn (a Slack thread's, say) is not its sender and is never read. */
+  independentTurn?: true
 }
 
 /** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
@@ -212,7 +217,7 @@ export async function readActingSender(
   ) {
     return null
   }
-  const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving)
+  const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving, mail)
   return read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers) }
 }
 
@@ -221,8 +226,20 @@ async function readOwnActingSender(
   db: OrchestrationDb,
   callerSessionId: string | undefined,
   sender: OrchestrationCallerIdentity,
-  receiving: ReceivingBot | null
+  receiving: ReceivingBot | null,
+  mail: Pick<ActingMail, 'independentTurn'> = {}
 ): Promise<ActingSender | null> {
+  if (mail.independentTurn) {
+    // Its own turn: the chat it is verified as, with nothing read from that chat's journal.
+    const ownBot = callerSessionId ? botOfSession(runtime.bots, callerSessionId) : null
+    return {
+      sessionId: callerSessionId ?? null,
+      bot: ownBot,
+      turn: OWNER_TURN,
+      conversation: null,
+      independentTurn: true
+    }
+  }
   const creator = creatorSession(db, sender)
   if (creator.dispatchId) {
     const creatorBot = creator.sessionId ? botOfSession(runtime.bots, creator.sessionId) : null

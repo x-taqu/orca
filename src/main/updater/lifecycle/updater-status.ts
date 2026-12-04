@@ -31,8 +31,8 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
   }
 
   protected areBackgroundUpdateChecksEnabled(): boolean {
-    // Why: this is a fork build; stablyai/orca's official releases must never replace it, so no
-    // automatic check or download runs (a manual check keeps working for this build's own feed).
+    // Why: this fork build never checks upstream Orca, so no automatic check, download or install runs —
+    // a manual check answers with the fork notice instead of reaching stablyai/orca's feed.
     return !FORK_DISABLES_UPSTREAM_UPDATES && this.getEffectiveAutomaticUpdateMode() !== 'off'
   }
 

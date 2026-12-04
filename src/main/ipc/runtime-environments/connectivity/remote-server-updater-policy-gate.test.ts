@@ -23,6 +23,10 @@ const FIXED_NOW = Date.UTC(2026, 11, 1)
 vi.mock('electron', () => ({
   app: { isPackaged: true, getVersion: () => '2.0.0' }
 }))
+// A fork build never offers a remote upstream update; these cases test the remote updater's own gates.
+vi.mock('../../../updater/releases/updater-fork-policy', () => ({
+  FORK_DISABLES_UPSTREAM_UPDATES: false
+}))
 vi.mock('../../../updater/linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root'
 }))

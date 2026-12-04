@@ -14,6 +14,7 @@ import {
   lookAroundFileIo,
   lookAroundStoreFile
 } from '../bots/bot-look-around-store'
+import { revokeLocalBotToken } from '../bots/bot-local-token'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
@@ -27,7 +28,10 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
-import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
+import {
+  watchBotSettingsChangeSources,
+  revokeLocalBotTokensOnSwitchOff
+} from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
@@ -105,6 +109,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
+      // Its local token's files go with it, so a recreated bot never inherits the old one.
+      void revokeLocalBotToken({ id: botId }).catch((error: unknown) =>
+        console.warn('[bots] could not remove a deleted bot’s local token', error)
+      )
     }
   })
 
@@ -238,6 +246,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
   protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
     this.botChangeNotices.changed({ kinds: ['settings'] })
+  )
+  // An owner turning the local write switch off ends the tokens it allowed; none outlives it.
+  protected readonly stopLocalTokenRevokeOnSwitchOff = revokeLocalBotTokensOnSwitchOff(
+    this.store,
+    () => this.bots.list()
   )
 
   /** Something a bot's settings or cards show changed on this host; windows and phones re-read.

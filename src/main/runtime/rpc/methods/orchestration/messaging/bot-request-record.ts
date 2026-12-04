@@ -45,14 +45,16 @@ export function botRequestActsFor(
 }
 
 /** A chat's request sent while its conversation's turn ran: a thread ask passed on to another bot,
- *  whose answer finishes it there (conversation-ask-answer.ts reads it). A worker's is its own. */
+ *  whose answer finishes it there (conversation-ask-answer.ts reads it). A worker's is its own, and so
+ *  is an outside local session's, which answers no conversation it did not open. */
 export function askedInConversation(
   runtime: OrcaRuntimeService,
-  acting: Pick<ActingSender, 'sessionId' | 'worker'>
+  acting: Pick<ActingSender, 'sessionId' | 'worker' | 'independentTurn'>
 ): Pick<BotRequestRecord, 'askedInConversation'> {
   const { sessionId } = acting
   const asked =
     !acting.worker &&
+    !acting.independentTurn &&
     sessionId &&
     runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), sessionId)
   return asked ? { askedInConversation: sessionId } : {}
