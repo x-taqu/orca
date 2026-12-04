@@ -23,5 +23,11 @@ export function hostManualUpdateSteps(
   if (support.reason === 'unpackaged-build') {
     return t('host.edit.updateStepsSourceCheckout', 'Update it from its source checkout.')
   }
+  if (support.reason === 'upstream-updates-disabled') {
+    return t(
+      'host.edit.updateStepsNoUpstreamUpdates',
+      'This build never installs upstream Orca releases; update it the way it was installed.'
+    )
+  }
   return t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
 }

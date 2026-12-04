@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { RpcContext } from '../core'
 import type * as BotToolRelayModule from '../../../bots/tool-relay/bot-tool-relay'
+import type * as ProfilePathsModule from '../../../orca-profiles/profile-storage-paths'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { issueLocalBotToken } from '../../../bots/bot-local-token'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
@@ -33,7 +34,13 @@ const homeBox = vi.hoisted(() => ({ folder: '' }))
 vi.mock('../../../bots/bot-home', () => ({ botHomeFolder: () => homeBox.folder }))
 
 const sent = vi.hoisted(() => ({
-  mails: new Array<{ from: string; to: string; type: string; body: string }>(),
+  mails: new Array<{
+    from: string
+    to: string
+    type: string
+    body: string
+    independentTurn?: true
+  }>(),
   nudges: 0
 }))
 vi.mock('./bots-chats', () => ({
@@ -42,13 +49,19 @@ vi.mock('./bots-chats', () => ({
 vi.mock('./orchestration/messaging/bot-request-send', () => ({
   sendToBot: async (
     _context: unknown,
-    mail: { from: string; to: string; params: { type: string; body: string } }
+    mail: {
+      from: string
+      to: string
+      params: { type: string; body: string }
+      independentTurn?: true
+    }
   ) => {
     sent.mails.push({
       from: mail.from,
       to: mail.to,
       type: mail.params.type,
-      body: mail.params.body
+      body: mail.params.body,
+      ...(mail.independentTurn ? { independentTurn: true as const } : {})
     })
     return {
       receipt: { message: { id: 'msg_1', to_handle: `orca_session_id:${LANDED}` } },
@@ -81,13 +94,19 @@ const OTHER = {
 } as Bot
 
 const homes: string[] = []
+const profileBox = vi.hoisted(() => ({ directory: '' }))
+vi.mock('../../../orca-profiles/profile-storage-paths', async (actual) => ({
+  ...(await actual<typeof ProfilePathsModule>()),
+  getProfileUserDataPath: () => profileBox.directory
+}))
 
 async function setup(options: { outsideCaller?: boolean } = {}) {
   const store = BotItemsStore.open(':memory:')
   const home = await mkdtemp(join(tmpdir(), 'orca-bot-home-'))
   homes.push(home)
   homeBox.folder = home
-  const { token } = await issueLocalBotToken(BOT, home)
+  profileBox.directory = join(home, 'profile')
+  const { token } = await issueLocalBotToken(BOT)
   const view = (record: { status: string }) => ({ ...record, links: [] })
   const runtime = {
     bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT, OTHER] },
@@ -160,7 +179,9 @@ describe.each([
           from: `orca_session_id:${HOME}`,
           to: 'bot:Ranger',
           type: 'handoff',
-          body: expect.stringContaining('For Ranger')
+          body: expect.stringContaining('For Ranger'),
+          // Its own turn: the Home Chat's last one is never inherited as its sender.
+          independentTurn: true
         }
       ])
       expect(sent.nudges).toBe(1)

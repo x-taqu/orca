@@ -33,6 +33,7 @@ import type { AgentSessionRecordStore } from '../../../agent-session/records/age
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../../../shared/bots/bot-items'
+import { BOT_LOCAL_TOKEN_METHOD_NAMES } from '../../../../../shared/bots/bot-local-token'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -61,11 +62,14 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
   'orchestration.callerShow'
 ])
 
-/** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too. */
+/** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too.
+ *  `bots.localToken.*` belongs here because only the owner may mint or end a token: without this the
+ *  host would read a bot's own CLI call as the owner's and let it issue or revoke any bot's token. */
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
+  ...BOT_LOCAL_TOKEN_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 

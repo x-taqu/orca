@@ -11,11 +11,17 @@ import type {
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   protected getUpdateStatus(): UpdateStatus {
     return this.currentStatus
+  }
+
+  /** A fork build has no upstream feed to reach, so no remote client offers it one either. */
+  private remoteUpdatesBlockedByFork(): boolean {
+    return FORK_DISABLES_UPSTREAM_UPDATES && this.activeUpdateSource === 'release'
   }
 
   protected getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
@@ -31,6 +37,13 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
         installMode: this.updateInstallMode,
         automatic: false,
         reason: 'updater-unavailable'
+      }
+    }
+    if (this.remoteUpdatesBlockedByFork()) {
+      return {
+        installMode: this.updateInstallMode,
+        automatic: false,
+        reason: 'upstream-updates-disabled'
       }
     }
     const linuxPackageType = getLinuxPackageType()

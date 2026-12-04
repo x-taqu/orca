@@ -138,6 +138,12 @@ export function getRemoteServerManualUpdateHelp(
       'Remote updates are off: your team disabled Orca updates.'
     )
   }
+  if (support?.reason === 'upstream-updates-disabled') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.upstreamUpdatesDisabledHelp',
+      'Remote updates are off: this Orca build never installs upstream Orca releases. Update it the way it was installed.'
+    )
+  }
   if (support?.reason === 'unpackaged-build') {
     return t(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',

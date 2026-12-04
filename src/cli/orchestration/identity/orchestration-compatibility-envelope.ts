@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../shared/bots/bot-items'
+import { BOT_LOCAL_TOKEN_METHOD_NAMES } from '../../../shared/bots/bot-local-token'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -30,14 +31,16 @@ export function createChatCallerEvidence(
 }
 
 /** Methods whose calling agent session the host verifies: a launch, which it records in the caller's
- *  chat (older hosts ignore the evidence), and automation, item and connector post writes, which act
- *  for that session. */
+ *  chat (older hosts ignore the evidence), and automation, item, connector post and bot local-token
+ *  writes, which act for that session. A bot's own CLI must name its session for issue/revoke too, so
+ *  the host can refuse it rather than read the call as the owner's. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
+  ...BOT_LOCAL_TOKEN_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 

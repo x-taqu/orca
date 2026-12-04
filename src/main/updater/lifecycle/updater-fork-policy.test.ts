@@ -8,6 +8,7 @@ import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
 import { UpdaterSetup } from './updater-setup'
 
 const version = '1.4.273'
+const FIXED_NOW = Date.UTC(2026, 11, 1)
 
 const jsUpdater = Object.assign(new EventEmitter(), {
   setFeedURL: vi.fn(),
@@ -69,7 +70,8 @@ class ExposedUpdater extends UpdaterSetup {
 
 function updater(): ExposedUpdater {
   const created = new ExposedUpdater()
-  created.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+  // A fixed stamp keeps the nudge check inside its startup cooldown.
+  created.setupAutoUpdater(null, { getLastUpdateCheckAt: () => FIXED_NOW })
   return created
 }
 

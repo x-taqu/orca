@@ -2020,7 +2020,7 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "allowLocalSurfaceWrites": "Allow local sessions to write items as a bot",
-      "allowLocalSurfaceWritesDescription": "Lets a local program or agent that holds a bot’s Orca token, such as a voice session started in its home, add and change that bot’s items outside its chats. Off by default; commands from a paired device never write this way."
+      "allowLocalSurfaceWritesDescription": "Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -14001,6 +14001,7 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
           "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
+          "upstreamUpdatesDisabledHelp": "Remote updates are off: this Orca build never installs upstream Orca releases. Update it the way it was installed.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."

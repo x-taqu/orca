@@ -6,8 +6,8 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
+import { BOT_LOCAL_TOKEN_UNKNOWN } from '../../../../shared/bots/bot-local-token'
 import type { OrchestrationSessionCaller } from '../../orchestration/addressing/orchestration-caller-identity'
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
 import { botOfLocalToken } from '../../../bots/bot-local-token'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { RpcContext } from '../core'
@@ -20,6 +20,8 @@ const SETTING_OFF =
 const PAIRED_DEVICE =
   'Only this computer writes bot items from a local session; a paired device never does.'
 const NO_CHAT = 'This bot has no chat to own an item in yet. Open its Home Chat, then try again.'
+const BACKGROUND_READ_ONLY =
+  'Look around and Tidy-up runs read items but never change them. Suggest the change instead.'
 
 type LocalSurfaceParams = { callerSessionId?: string; botToken?: string }
 
@@ -40,9 +42,9 @@ function localSurfaceWritesAllowed(context: Pick<RpcContext, 'runtime'>): boolea
 
 /**
  * The writing bot and chat for a caller outside the bot's chats: its local write token is verified
- * against the file the bot's home holds, and the write always belongs to the bot's Home Chat. A
- * session id the caller names is ignored, so a worker or background run cannot make its own chat the
- * author. Null when the caller presented no token, so the ordinary refusal still answers.
+ * against the SHA-256 hash Orca keeps outside every bot's home, and the write always belongs to the
+ * bot's Home Chat. A session id the caller names is ignored, so a worker or background run cannot make
+ * its own chat the author. Null when the caller presented no token, so the ordinary refusal answers.
  */
 export async function localBotSurfaceWriter(
   params: LocalSurfaceParams,
@@ -59,6 +61,15 @@ export async function localBotSurfaceWriter(
     throw new BotItemError('invalid_argument', SETTING_OFF)
   }
   const { runtime } = context
+  // A background run never writes, whatever it presents: its own chat and its token are both read here.
+  const callerSessionId = params.callerSessionId?.trim()
+  if (
+    callerSessionId &&
+    (runtime.lookAround.botOfLook(callerSessionId) !== null ||
+      runtime.lookAround.botOfTidyUp(callerSessionId) !== null)
+  ) {
+    throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
+  }
   if (!runtime.bots.enabled()) {
     throw new BotItemError(
       'invalid_argument',
@@ -68,7 +79,7 @@ export async function localBotSurfaceWriter(
   const bot = await botOfLocalToken(runtime.bots.list(), token)
   if (!bot) {
     // A token this host never issued, or one already revoked: both write nothing.
-    throw new BotItemError('invalid_argument', BOT_TOKEN_ENDED)
+    throw new BotItemError('invalid_argument', BOT_LOCAL_TOKEN_UNKNOWN)
   }
   const sessionId = bot.chatSessionId
   if (!sessionId) {
