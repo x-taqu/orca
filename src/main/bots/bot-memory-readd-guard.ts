@@ -11,6 +11,7 @@ import { keyWords, lineCoverage, lineWords, wordSimilarity } from './bot-memory-
 import { ownerTypedWords, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { ownerChatLines, TIDY_UP_ARCHIVE } from './bot-memory-tidy-up'
 import { tidyUpFileText } from './bot-memory-tidy-up-draft'
+import { currentBotMemoryPolicy } from './memory-policy/bot-memory-policy'
 
 export const READD_GUARD_MS = 14 * 24 * 60 * 60 * 1000
 const SAME_LINE = 0.8
@@ -53,7 +54,7 @@ type GuardFilesystem = Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'wri
   Partial<Pick<BotHomeFilesystem, 'makeDirectory' | 'statFile'>>
 
 /** What a pilot bot's turn end keeps out of what it added, filed in the archive first so a line
- *  is never lost; undefined off the pilot. */
+ *  is never lost; undefined off the pilot, or when the bot owns its MEMORY.md outright. */
 export async function readdGuard(
   fs: GuardFilesystem,
   { botId, folder }: { botId: string; folder: string },
@@ -61,6 +62,10 @@ export async function readdGuard(
   turn: readonly AgentJournalRenderItem[],
   now = Date.now()
 ): Promise<((added: string[]) => Promise<string[]>) | undefined> {
+  // A file the bot owns is never rewritten, so no line can be put back or kept out of it.
+  if (currentBotMemoryPolicy().allowDirectEdit) {
+    return undefined
+  }
   const marker = join(folder, TIDY_UP_OPS_PILOT_FILE)
   const pilot = fs.statFile ? await fs.statFile(marker) : await fs.readText(marker)
   if (pilot === null) {

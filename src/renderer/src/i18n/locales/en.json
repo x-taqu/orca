@@ -2018,7 +2018,25 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "allowLocalSurfaceWrites": "Allow local sessions to write items as a bot",
-      "allowLocalSurfaceWritesDescription": "Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way."
+      "allowLocalSurfaceWritesDescription": "Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way.",
+      "memoryManagement": {
+        "title": "Memory management",
+        "description": "For every bot on this computer, new ones included.",
+        "custom": "Custom memory management",
+        "customDescription": "Let bots and you own MEMORY.md, AGENTS.md and memory/journal the way you set up. Applies to every bot, including new ones. Off, Orca manages memory itself.",
+        "allowDirectEdit": "Allow direct MEMORY.md edits",
+        "allowDirectEditDescription": "A line a bot removes stays removed, and new lines carry no “· from:” tag. Bots are told to edit MEMORY.md directly.",
+        "preserveAgentsMd": "Preserve existing AGENTS.md",
+        "preserveAgentsMdDescription": "AGENTS.md is written only when a bot has none, so edits you make to it stay.",
+        "disableJournalAppend": "Disable automatic item journal",
+        "disableJournalAppendDescription": "Closing an item adds nothing to memory/journal/YYYY-MM.md. Bots note what finished however you set up.",
+        "search": {
+          "memory": "memory",
+          "memoryFile": "MEMORY.md",
+          "agentsFile": "AGENTS.md",
+          "journal": "journal"
+        }
+      }
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

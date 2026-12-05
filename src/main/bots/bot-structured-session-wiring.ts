@@ -1,5 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
@@ -20,7 +20,7 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { BOT_FIRST_RUN_RULES, botRulesBlock, botSessionAgent } from './bot-preamble'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -38,6 +38,8 @@ import {
 } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { BotCurrentRules } from './bot-turn-context-types'
+import { runPostTurnMemoryReview } from './memory-policy/bot-memory-policy'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -91,6 +93,18 @@ export function botStructuredSessionWiring(deps: {
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
+  /** Each session's bot, home and the agent it runs on, set at launch: a turn end hands them to a
+   *  review, and a rules update is rendered for that agent, not the bot's own. */
+  const sessionHomes = new BoundedMap<string, { botId: string; folder: string; agent: BotAgent }>({
+    maxEntries: 2_000
+  })
+  /** The bot as this host has it now, so a rename or a mid-chat memory setting reaches its next turn.
+   *  `botRulesBlock` reads the owner's memory policy itself. */
+  const rulesNow = (botId: string, sessionId: string): BotCurrentRules => {
+    const bot = botById(botId)
+    const agent = sessionHomes.get(sessionId)?.agent ?? bot?.agent
+    return { name: bot?.name ?? null, block: agent ? botRulesBlock(agent) : null }
+  }
   /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
   const inFirstRun = (botId: string, sessionId: string): boolean => {
     const bot = botById(botId)
@@ -136,7 +150,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    rulesNow
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -166,6 +180,13 @@ export function botStructuredSessionWiring(deps: {
   return {
     resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
+      if (bot) {
+        sessionHomes.set(record.sessionId, {
+          botId: bot.id,
+          folder: botHomeFolder(bot),
+          agent: botSessionAgent(bot.agent, record.provider)
+        })
+      }
       return botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
@@ -267,6 +288,10 @@ export function botStructuredSessionWiring(deps: {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
+        const reviewed = sessionHomes.get(sessionId)
+        if (reviewed) {
+          void runPostTurnMemoryReview({ ...reviewed, sessionId, outcome: ended?.outcome })
+        }
       },
       turnReplied: deps.turnReplied
     },

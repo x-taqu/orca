@@ -34,6 +34,7 @@ import {
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
 import { newBotRecord } from './bot-new-record'
+import { setBotMemoryPolicySettingsSource } from './memory-policy/bot-memory-policy'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
@@ -81,6 +82,8 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    // Every bot's memory management reads the owner's settings as they are now, not at a start.
+    setBotMemoryPolicySettingsSource(() => this.deps.getStore()?.getSettings() ?? null)
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */

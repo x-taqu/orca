@@ -11,6 +11,7 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
+import { BOT_MEMORY_MANAGEMENT_MODES } from '../bots-global-settings'
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
@@ -38,7 +39,12 @@ const HostOwnedSettingsSchema = z.object({
   terminalUseSeparateLightTheme: z.boolean(),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
-  antigravityServerAutoUpdateEnabled: z.boolean()
+  antigravityServerAutoUpdateEnabled: z.boolean(),
+  // Why host-owned: these decide what this computer's bots write in their own homes.
+  botMemoryManagementMode: z.enum(BOT_MEMORY_MANAGEMENT_MODES),
+  botMemoryAllowDirectEdit: z.boolean(),
+  botMemoryPreserveAgentsMd: z.boolean(),
+  botMemoryDisableJournalAppend: z.boolean()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<NonNullable<GlobalSettings[K]>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -66,7 +72,11 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
-  antigravityServerAutoUpdateEnabled: true
+  antigravityServerAutoUpdateEnabled: true,
+  botMemoryManagementMode: 'orca',
+  botMemoryAllowDirectEdit: true,
+  botMemoryPreserveAgentsMd: true,
+  botMemoryDisableJournalAppend: true
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options

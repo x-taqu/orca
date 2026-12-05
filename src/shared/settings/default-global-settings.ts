@@ -296,6 +296,11 @@ export function buildDefaultSettings(args: {
     mobileEmulatorEnabled: true,
     botsEnabled: true,
     allowLocalBotSurfaceWrites: false,
+    // Why: every bot keeps Orca's own memory management until the owner opts into a custom setup.
+    botMemoryManagementMode: 'orca',
+    botMemoryAllowDirectEdit: true,
+    botMemoryPreserveAgentsMd: true,
+    botMemoryDisableJournalAppend: true,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.

@@ -21,9 +21,9 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
-import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
+import type { BotCurrentRules, BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
+import { botLaunchedInstructions, withBotRulesAt } from './bot-turn-rules-update'
 import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
@@ -38,7 +38,7 @@ import { readBotHomeFiles } from './bot-preamble'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard } from './bot-memory-readd-guard'
-
+import { collectExtraMemoryContextUpdates } from './memory-policy/bot-memory-policy'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
 export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
@@ -46,6 +46,7 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} }
+const NO_CURRENT_RULES = (): BotCurrentRules => ({ name: null, block: null })
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -72,8 +73,8 @@ export function createBotTurnContext(
   ) => Promise<BotRecentChatsSection | null> = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
-  /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null
+  /** As this host has the bot and session now, so a rename or memory setting reaches it. */
+  currentBotRules: (botId: string, sessionId: string) => BotCurrentRules = NO_CURRENT_RULES
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -93,10 +94,10 @@ export function createBotTurnContext(
     return given.get(sessionId) ?? entry
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
-  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
-    return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
-  }
+  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) =>
+    withBotRulesAt(entry.orcaRules, currentBotRules(entry.botId, sessionId), held, plan, (rules) =>
+      update(sessionId, { orcaRules: rules })
+    )
   return {
     launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
       record.started(botId, files.memory)
@@ -193,7 +194,9 @@ export function createBotTurnContext(
         ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
       const workNotes = [work, unanswered?.text].filter(Boolean)
+      // Anything a memory hook adds rides with the turn's own updates.
       const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
+      updates.push(...collectExtraMemoryContextUpdates({ ...entry, sessionId }))
       if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }

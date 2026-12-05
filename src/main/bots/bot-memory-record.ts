@@ -15,6 +15,7 @@ import {
 } from '../../shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
+import { currentBotMemoryPolicy } from './memory-policy/bot-memory-policy'
 import {
   type BotMemoryHistory,
   createBotMemoryHistory,
@@ -244,6 +245,10 @@ export async function tagBotMemoryFile(
     const current = await fs.readText(path)
     if (current === null) {
       return null
+    }
+    // The bot's own file: nothing is put back or tagged, and the record takes the text as it is.
+    if (currentBotMemoryPolicy().allowDirectEdit) {
+      return { text: current, kept: NO_CHANGE }
     }
     const lost = botMemoryChange(before, current).removed
     const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
