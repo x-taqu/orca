@@ -6,6 +6,10 @@ import type * as NudgeCampaign from '../nudges/nudge-campaign'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { UpdaterSetup } from './updater-setup'
 
+// These cancellation paths only run when upstream updates are on; a fork build ships with them off,
+// so this file tests the scheduling logic itself with the fork policy off.
+vi.mock('../releases/updater-fork-policy', () => ({ FORK_DISABLES_UPSTREAM_UPDATES: false }))
+
 const { autoUpdater, nativeUpdater, fetchNudge, fetchNewerReleaseTagsWithReadiness } =
   await vi.hoisted(async () => {
     const { EventEmitter } = await import('node:events')

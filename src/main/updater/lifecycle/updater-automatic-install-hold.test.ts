@@ -3,6 +3,10 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { UpdaterSetup } from './updater-setup'
 
+// Automatic download and install only runs when upstream updates are on; a fork build ships with
+// them off, so this file tests the held-install logic itself with the fork policy off.
+vi.mock('../releases/updater-fork-policy', () => ({ FORK_DISABLES_UPSTREAM_UPDATES: false }))
+
 const { autoUpdater, nativeUpdater, hasAutomaticInstallBlockingWork } = await vi.hoisted(
   async () => {
     const { EventEmitter } = await import('node:events')
