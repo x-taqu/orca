@@ -33,6 +33,8 @@ vi.mock('../../../bots/tool-relay/bot-tool-relay', async (actual) => {
 // Each bot's home is its own folder under the test's root, as on a real host.
 const homeBox = vi.hoisted(() => ({ folder: '' }))
 vi.mock('../../../bots/bot-home', () => ({
+  // The memory policy's AGENTS.md text is not what these writes read; it must only exist.
+  BOT_SHELL_QUOTING: '',
   botHomeFolder: (bot: { folder: string }) => `${homeBox.folder}/${bot.folder}`
 }))
 

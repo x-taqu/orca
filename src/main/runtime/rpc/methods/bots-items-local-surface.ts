@@ -93,6 +93,8 @@ export async function localBotSurfaceWriter(
     bot,
     actor: { kind: 'bot', botId: bot.id, chatId },
     sessionId,
+    // Always the owner's Home Chat, so the item acts for the owner alone.
+    actsForAccounts: null,
     localSurface: true,
     get source() {
       return runtime.botItems.chatSource(bot, chatId, root, null)

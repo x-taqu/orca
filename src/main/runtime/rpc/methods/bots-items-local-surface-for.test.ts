@@ -31,7 +31,11 @@ vi.mock('../../../bots/tool-relay/bot-tool-relay', async (actual) => {
 })
 
 const homeBox = vi.hoisted(() => ({ folder: '' }))
-vi.mock('../../../bots/bot-home', () => ({ botHomeFolder: () => homeBox.folder }))
+vi.mock('../../../bots/bot-home', () => ({
+  // The memory policy's AGENTS.md text is not what these writes read; it must only exist.
+  BOT_SHELL_QUOTING: '',
+  botHomeFolder: () => homeBox.folder
+}))
 
 const sent = vi.hoisted(() => ({
   mails: new Array<{
@@ -113,7 +117,8 @@ async function setup(options: { outsideCaller?: boolean } = {}) {
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     requireStore: () => ({ getSettings: () => ({ allowLocalBotSurfaceWrites: true }) }),
     getOrchestrationDb: () => ({
-      getMessageById: () => ({ to_handle: `orca_session_id:${LANDED}` })
+      getMessageById: () => ({ to_handle: `orca_session_id:${LANDED}` }),
+      listBotConversationActsFor: () => new Map()
     }),
     botItems: {
       store: () => store,
