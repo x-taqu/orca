@@ -1,6 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
-import type { Bot, BotAgent } from '../../shared/bot-types'
-import { BoundedMap } from '../../shared/collections/bounded-map'
+import type { Bot } from '../../shared/bot-types'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -9,11 +8,11 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools,
-  type SessionLaunchedTools
+  sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
@@ -21,7 +20,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES, botRulesBlock, botSessionAgent } from './bot-preamble'
-import { linkBotOwnSkills } from './bot-own-skills'
+import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -38,8 +37,12 @@ import {
 } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { BotCurrentRules } from './bot-turn-context-types'
-import { runPostTurnMemoryReview } from './memory-policy/bot-memory-policy'
+import { createBotMemorySessionHomes } from './memory-policy/bot-memory-session-homes'
+import {
+  mergeBotEffectiveSkillRepoIds,
+  resolveBotProjectRuntimeEnv,
+  type BotProjectRuntimeEnvStore
+} from './bot-project-runtime-env'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -49,7 +52,10 @@ export type WiredBot = Bot
 
 export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
-  store: () => { getBots?: () => readonly Bot[]; getRepos: () => readonly Repo[] }
+  store: () => {
+    getBots?: () => readonly Bot[]
+    getRepos: () => readonly Repo[]
+  } & BotProjectRuntimeEnvStore
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -79,9 +85,11 @@ export function botStructuredSessionWiring(deps: {
   Pick<
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
+    | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
+    | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -93,18 +101,7 @@ export function botStructuredSessionWiring(deps: {
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
-  /** Each session's bot, home and the agent it runs on, set at launch: a turn end hands them to a
-   *  review, and a rules update is rendered for that agent, not the bot's own. */
-  const sessionHomes = new BoundedMap<string, { botId: string; folder: string; agent: BotAgent }>({
-    maxEntries: 2_000
-  })
-  /** The bot as this host has it now, so a rename or a mid-chat memory setting reaches its next turn.
-   *  `botRulesBlock` reads the owner's memory policy itself. */
-  const rulesNow = (botId: string, sessionId: string): BotCurrentRules => {
-    const bot = botById(botId)
-    const agent = sessionHomes.get(sessionId)?.agent ?? bot?.agent
-    return { name: bot?.name ?? null, block: agent ? botRulesBlock(agent) : null }
-  }
+  const memoryHomes = createBotMemorySessionHomes(botById, botRulesBlock)
   /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
   const inFirstRun = (botId: string, sessionId: string): boolean => {
     const bot = botById(botId)
@@ -113,8 +110,8 @@ export function botStructuredSessionWiring(deps: {
   /** The projects each session's launch scanned, so a later link is told apart from them. */
   const launchScans = new Map<string, readonly string[] | null>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
-   *  Every chat that got host servers is here, so the oldest fall out past a bound. */
-  const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
+   *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
+  const launchedTools = createSessionLaunchedToolsStore()
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -150,7 +147,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    rulesNow
+    memoryHomes.rulesNow
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -169,8 +166,15 @@ export function botStructuredSessionWiring(deps: {
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
-  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> =>
-    linkedSkillProjects(bot, deps.store().getRepos(), botLinkedSkillsFolder(bot.id))
+  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> => {
+    const store = deps.store()
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, store)
+    return linkedSkillProjects(
+      { ...bot, skillProjects: effectiveSkillProjects },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id)
+    )
+  }
   const mentions = createBotSessionMentions({
     botById,
     botChats: deps.botChats,
@@ -181,11 +185,7 @@ export function botStructuredSessionWiring(deps: {
     resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
       if (bot) {
-        sessionHomes.set(record.sessionId, {
-          botId: bot.id,
-          folder: botHomeFolder(bot),
-          agent: botSessionAgent(bot.agent, record.provider)
-        })
+        memoryHomes.remember(record.sessionId, bot, botSessionAgent(bot.agent, record.provider))
       }
       return botSessionInstructions(
         turnContext,
@@ -194,6 +194,19 @@ export function botStructuredSessionWiring(deps: {
         launchDirectory,
         linkedSkills
       )
+    },
+    resolveSessionEnv: async (record) => {
+      const bot = botOfRecord(record)
+      if (!bot?.projectId) {
+        return {}
+      }
+      // Never seal owner project secrets into a long-lived bot child process that can serve mixed principals.
+      const resolved = await resolveBotProjectRuntimeEnv({
+        bot,
+        store: deps.store(),
+        isOwnerTurn: false
+      })
+      return resolved.env
     },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
@@ -208,7 +221,9 @@ export function botStructuredSessionWiring(deps: {
       const bot = botOfRecord(record)
       if (bot) {
         await deps.scrubToolSecrets?.(bot)
-        await linkBotOwnSkills(botHomeFolder(bot)).catch((error: unknown) => {
+        await linkBotOwnSkills(botHomeFolder(bot), {
+          agent: botSessionAgent(bot.agent, record.provider)
+        }).catch((error: unknown) => {
           console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
         })
       }
@@ -225,11 +240,7 @@ export function botStructuredSessionWiring(deps: {
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )
-      if (launched) {
-        launchedTools.set(record.sessionId, launched)
-      } else {
-        launchedTools.delete(record.sessionId)
-      }
+      launchedTools.set(record.sessionId, launched)
       return tools
     },
     launchTools: {
@@ -245,11 +256,20 @@ export function botStructuredSessionWiring(deps: {
         return launched !== undefined && sessionLaunchToolsOutdated(launched)
       },
       hostChanges: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
+        const launched = launchedTools.getWithServers(sessionId)
         return launched
           ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
           : new Map()
       }
+    },
+    resolveSessionOwnSkills: async (record) => {
+      const bot = botOfRecord(record)
+      return bot
+        ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
+            console.warn("[bots] the bot's own skills could not be read", bot.id, error)
+            return []
+          })
+        : []
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)
@@ -288,10 +308,7 @@ export function botStructuredSessionWiring(deps: {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
-        const reviewed = sessionHomes.get(sessionId)
-        if (reviewed) {
-          void runPostTurnMemoryReview({ ...reviewed, sessionId, outcome: ended?.outcome })
-        }
+        memoryHomes.reviewEndedTurn(sessionId, ended?.outcome)
       },
       turnReplied: deps.turnReplied
     },

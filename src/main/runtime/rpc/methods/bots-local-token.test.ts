@@ -81,7 +81,13 @@ function context(options: {
         list: () => options.bots ?? [BOT]
       },
       requireStore: () => ({ getSettings: () => settings }),
-      botItems: { chatSource: () => ({ kind: 'home', title: 'Home Chat' }) }
+      botItems: { chatSource: () => ({ kind: 'home', title: 'Home Chat' }) },
+      // The Home Chat records nothing acts for, so its items belong to the owner.
+      getOrchestrationDb: () => ({ listBotConversationActsFor: () => new Map() }),
+      listAutomationRuns: () => [],
+      showAutomation: () => {
+        throw new Error('no automation in this test')
+      }
     },
     ...(options.pairedDeviceId === undefined ? {} : { pairedDeviceId: options.pairedDeviceId }),
     ...(options.callerSessionId === undefined

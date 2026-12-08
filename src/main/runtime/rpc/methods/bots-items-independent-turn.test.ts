@@ -77,13 +77,14 @@ describe("an outside local writer's mail ignores the Home Chat's last turn", () 
     // The bot's own Home Chat is the chat the Slack thread ran in.
     sessionsOf.ranger = [...fixtureSessions.ranger, HOME]
     mail.bots[0]!.chatSessionId = HOME
-    withChat.mockImplementation((botId, work) => work(botId === 'ranger' ? HOME : DOCS_CHAT))
+    withChat.mockImplementation((botId, _of, work) => work(botId === 'ranger' ? HOME : DOCS_CHAT))
     journals[HOME] = runningTurnItems(DANA_OPENER)
     writer = {
       bot: makeTestBot({ id: 'ranger', name: 'Ranger', chatSessionId: HOME }),
       actor: { kind: 'bot', botId: 'ranger', chatId: HOME },
       sessionId: HOME,
       source: { kind: 'home', title: null },
+      actsForAccounts: null,
       localSurface: true
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendItemRequest reads only the runtime from it.

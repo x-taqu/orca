@@ -17,6 +17,9 @@ const OWNER_ONLY =
   "Only your owner issues or revokes a bot's local token, from Orca on this computer. A bot, its chats, its runs and its workers never do."
 const SETTING_OFF = 'Turn on Settings › Bots › Allow local sessions to write items as a bot first.'
 
+/** What issue and revoke answer with: the bot, and the file where its token was written or removed. */
+export type BotLocalTokenReply = { botId: string; tokenFile: string }
+
 /** The bot this call names; the host itself decides, so no bot or paired device ever reaches one. */
 function namedBot(params: BotLocalTokenParams, context: RpcContext): Bot {
   refuseNonOwner(context)
@@ -40,8 +43,9 @@ function refuseNonOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'orchestrat
 const ISSUE = defineMethod({
   name: 'bots.localToken.issue',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotLocalToken,
-  handler: async (params, context) => {
+  handler: async (params, context): Promise<BotLocalTokenReply> => {
     refuseNonOwner(context)
     context.runtime.bots.assertEnabled()
     const switchOn = () =>
@@ -66,8 +70,9 @@ const ISSUE = defineMethod({
 const REVOKE = defineMethod({
   name: 'bots.localToken.revoke',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotLocalToken,
-  handler: async (params, context) => {
+  handler: async (params, context): Promise<BotLocalTokenReply> => {
     // No switch and no bots-enabled check: a revoke must work however the owner left them.
     const bot = namedBot(params, context)
     const { tokenFile } = await revokeLocalBotToken(bot)
