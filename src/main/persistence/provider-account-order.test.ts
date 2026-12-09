@@ -12,9 +12,9 @@ import {
 } from '../../shared/agent-accounts/provider-account-order'
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
 import { buildRuntimeClientSettingsPatch } from '../runtime/client/settings/runtime-client-settings-shape'
-import { automaticAccountSwitchAfter } from '../../shared/settings/automatic-account-switch-state'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  automaticAccountSwitchAfter,
   projectHostOwnedSettings
 } from '../../shared/settings/host-owned-settings'
 import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'

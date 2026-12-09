@@ -45,14 +45,13 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
-const NO_FIRST_RUN: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} }
 const NO_CURRENT_RULES = (): BotCurrentRules => ({ name: null, block: null })
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
-  firstRun: BotFirstRun = NO_FIRST_RUN,
+  firstRun: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} },
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
   chats = NO_BOT_CHAT_JOURNAL,
   /** Which worker a turn's conversation handed its code work to. */
@@ -74,7 +73,7 @@ export function createBotTurnContext(
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** As this host has the bot and session now, so a rename or memory setting reaches it. */
-  currentBotRules: (botId: string, sessionId: string) => BotCurrentRules = NO_CURRENT_RULES
+  rulesNow: (botId: string, sessionId: string) => BotCurrentRules = NO_CURRENT_RULES
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -95,9 +94,7 @@ export function createBotTurnContext(
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) =>
-    withBotRulesAt(entry.orcaRules, currentBotRules(entry.botId, sessionId), held, plan, (rules) =>
-      update(sessionId, { orcaRules: rules })
-    )
+    withBotRulesAt(entry.orcaRules, rulesNow(entry.botId, sessionId), held, plan, sessionId, update)
   return {
     launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
       record.started(botId, files.memory)
@@ -109,7 +106,10 @@ export function createBotTurnContext(
           files,
           delivered,
           memoryRecord: record.version(botId),
-          skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
+          skillProjects: linkedProjectsKey(
+            linkedSkills.launchScanned(sessionId),
+            linkedSkills.launchDisabledSkills?.(sessionId)
+          ),
           orcaRules,
           prior: given.get(sessionId)
         })

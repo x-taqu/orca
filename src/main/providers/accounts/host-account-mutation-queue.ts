@@ -1,8 +1,10 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { dismissAutomaticAccountSwitchCuts } from '../../../shared/settings/automatic-account-switch-state'
-import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
+import {
+  dismissAutomaticAccountSwitchCuts,
+  type AutomaticAccountSwitchSettings
+} from '../../../shared/settings/host-owned-settings'
 
 type FloorSettings = Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>
 type HostSelectionSettings = Partial<
@@ -14,6 +16,22 @@ type HostSelectionSettings = Partial<
     | 'activeCodexManagedAccountIdsByRuntime'
   >
 >
+
+export function markManagedAccountSignedOut<
+  T extends { id: string; lastAuthenticatedAt: number; signedOutAt?: number }
+>(accounts: readonly T[], accountId: string, signedOutAt: number): T[] | null {
+  const match = accounts.find((account) => account.id === accountId)
+  if (
+    !match ||
+    match.lastAuthenticatedAt > signedOutAt ||
+    (match.signedOutAt ?? 0) >= signedOutAt
+  ) {
+    return null
+  }
+  return accounts.map((account) =>
+    account.id === accountId ? { ...account, signedOutAt } : account
+  )
+}
 
 export function hostSelectionId(
   provider: OrderedAccountProvider,

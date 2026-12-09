@@ -3,8 +3,14 @@ import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
+import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { botRulesBlock } from '../bots/bot-preamble'
+import {
+  configureBotMemorySessionHomes,
+  reviewBotTurnEnd
+} from '../bots/memory-policy/bot-memory-session-homes'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -30,8 +36,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
     const bot = this.wiredBotLookup.byHome(workspaceId)
+    if (!bot) {
+      return null
+    }
+    const effective = this.store
+      ? mergeBotEffectiveSkillRepoIds(bot, this.store)
+      : (bot.skillProjects ?? [])
     // Unlinking every project hides its skills at once, before the folder's links are removed.
-    return bot?.skillProjects?.length ? botLinkedSkillsFolder(bot.id) : null
+    return effective.length > 0 ? botLinkedSkillsFolder(bot.id) : null
   }
 
   /** The bots on this host's store, read per call. */
@@ -41,6 +53,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+    // A session's turn end reviews the bot home and agent its launch recorded.
+    configureBotMemorySessionHomes({
+      botById: (botId) => this.wiredBotLookup.byId(botId),
+      rulesBlock: botRulesBlock
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
@@ -51,8 +68,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
+        requestTurnEnded: (sessionId, turnId, ended) => {
+          this.botSessions.turnEnded(sessionId, turnId, ended)
+          reviewBotTurnEnd(sessionId, ended?.outcome)
+        },
         turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
         recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
         unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
