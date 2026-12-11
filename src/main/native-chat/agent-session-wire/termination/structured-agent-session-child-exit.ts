@@ -78,6 +78,7 @@ export type StructuredAgentSessionChildExitContext<
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>
     acknowledgeRelease: (sessionId: string) => Promise<void> | void
   }
+  onChildEnded?: (sessionId: string) => Promise<void>
 }
 
 export function settleStructuredAgentSessionChildExit<
@@ -193,11 +194,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     context.publishStatus?.(sessionId)
   }
   const wakeQueuedDelivery = async (): Promise<void> => {
-    if (
-      (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
-        isQueuedAgentJournalSubmission
-      )
-    ) {
+    const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+    if (submissions.some(isQueuedAgentJournalSubmission)) {
       context.wakeDelivery?.(sessionId)
     }
   }
@@ -211,18 +209,16 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   let settlement: StructuredAgentSessionExitSettlement | null = null
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
-    try {
-      const barrier = await context.flushLifecycle(sessionId)
-      if (!barrier.ok) {
-        logExitFailure(context, sessionId, 'exit-lifecycle-barrier', barrier.error)
-      }
-    } catch (error) {
+    const barrier = await context.flushLifecycle(sessionId).catch((error: unknown) => {
       logExitFailure(context, sessionId, 'exit-lifecycle-barrier', error)
+    })
+    if (barrier && !barrier.ok) {
+      logExitFailure(context, sessionId, 'exit-lifecycle-barrier', barrier.error)
     }
     if (unrunHold && context.holdUnrunSends) {
-      await context
-        .holdUnrunSends(sessionId, child.fence, unrunHold)
-        .catch((error: unknown) => logExitFailure(context, sessionId, 'exit-unrun-hold', error))
+      await context.holdUnrunSends(sessionId, child.fence, unrunHold).catch((error: unknown) => {
+        logExitFailure(context, sessionId, 'exit-unrun-hold', error)
+      })
     }
     const before = await session.journal.reads.generation()
     const beforeFences = new Map(before.itemFences)
@@ -322,6 +318,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       cleanIdleEvict
     )
     endChild()
+    if (released && session.child === null && context.onChildEnded) {
+      await context.onChildEnded(sessionId).catch((error: unknown) => {
+        logExitFailure(context, sessionId, 'exit-chat-file-strip', error)
+      })
+    }
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.
     // Always publish generation end and wake delivery, even when cleanup writes failed.
     context.generationEnded(sessionId, { restate: released && !expected, settled: true })

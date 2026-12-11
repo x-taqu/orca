@@ -123,6 +123,13 @@ export function revokeLocalBotToken(
   })
 }
 
+/** Its token files go with it, so a recreated bot never inherits the deleted one's token. */
+export function revokeDeletedBotLocalToken(botId: string): void {
+  void revokeLocalBotToken({ id: botId }).catch((error: unknown) =>
+    console.warn('[bots] could not remove a deleted bot’s local token', error)
+  )
+}
+
 /**
  * The bot a token names, among `bots`: the one whose saved hash is this token's. Null for a token no bot
  * on this host holds — never minted here, already revoked, or ended with its hash file. Nothing in any

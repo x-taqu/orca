@@ -5,6 +5,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
+import type { TelegramHostService } from '../telegram/telegram-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -14,7 +15,7 @@ import {
   lookAroundFileIo,
   lookAroundStoreFile
 } from '../bots/bot-look-around-store'
-import { revokeLocalBotToken } from '../bots/bot-local-token'
+import { revokeDeletedBotLocalToken } from '../bots/bot-local-token'
 import { setBotMemoryPolicySettingsSource } from '../bots/memory-policy/bot-memory-policy'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
@@ -62,6 +63,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
+  /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
+  telegramHost: TelegramHostService | null = null
+  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
+  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -124,11 +129,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         .forget(botId)
         .catch(() => undefined)
       await this.forgetSharedBot(botId)
+      void (
+        this.telegramHost
+          ? this.telegramHost.forgetBot(botId)
+          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+      )?.catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
-      // Its local token's files go with it, so a recreated bot never inherits the old one.
-      void revokeLocalBotToken({ id: botId }).catch((error: unknown) =>
-        console.warn('[bots] could not remove a deleted bot’s local token', error)
-      )
+      revokeDeletedBotLocalToken(botId)
     }
   })
 
