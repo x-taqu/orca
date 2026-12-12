@@ -4,6 +4,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
+import { rememberBotSessionHome } from './memory-policy/bot-memory-session-homes'
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
@@ -39,6 +40,7 @@ export async function botSessionInstructions(
   linkedSkills: string | null = null,
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
 ): Promise<string | null> {
+  rememberBotSessionHome(record.sessionId, bots[0], launchDirectory, record.provider)
   let neverLinked = false
   const preamble = await botSessionPreamble(
     bots,

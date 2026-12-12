@@ -18,7 +18,7 @@ import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
 } from '../../../../antigravity/native-account-selection-commit'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/automatic-account-switch-state'
+import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'

@@ -74,9 +74,12 @@ export function withBotRulesAt(
   current: BotCurrentRules,
   held: string | null | undefined,
   plan: StructuredAgentSessionTurnContextPlan | null,
-  keep: (rules: BotTurnRules) => void
+  sessionId: string,
+  write: (sessionId: string, patch: { orcaRules: BotTurnRules }) => void
 ): StructuredAgentSessionTurnContextPlan | null {
-  return withBotRulesUpdate(botRulesAt(known, current), held, plan, keep)
+  return withBotRulesUpdate(botRulesAt(known, current), held, plan, (rules) =>
+    write(sessionId, { orcaRules: rules })
+  )
 }
 
 /** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the

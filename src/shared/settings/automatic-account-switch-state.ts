@@ -1,11 +1,28 @@
-// Pure state transitions for automatic account switching, next to the settings they read.
-import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  DEFAULT_ACCOUNT_COOLDOWN_MS,
-  type AutomaticAccountSwitchFloors,
-  type AutomaticAccountSwitchProvider,
-  type AutomaticAccountSwitchSettings
-} from './host-owned-settings'
+// Pure state transitions for automatic account switching, and the settings shape they read.
+import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
+
+export type AutomaticAccountSwitching = boolean
+export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
+export type AccountCooldowns = Partial<
+  Record<AutomaticAccountSwitchProvider, Record<string, number>>
+>
+export type AutomaticAccountSwitchHandledCuts = Partial<
+  Record<AutomaticAccountSwitchProvider, string[]>
+>
+export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
+export type AutomaticAccountSwitchSettings = {
+  automaticAccountSwitching?: AutomaticAccountSwitching
+  accountCooldowns?: AccountCooldowns
+  automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
+  // When a person last picked the host account or turned switching off; earlier quota stops never switch.
+  automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
+  // Read-only upgrade floor from pre-cooldown settings.json; never written.
+  automaticAccountSwitchHistory?: Partial<
+    Record<AutomaticAccountSwitchProvider, { through?: unknown }>
+  >
+}
+export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 
 const MAX_HANDLED_SWITCH_CUTS = 64
 
@@ -76,7 +93,7 @@ export function restoreAutomaticAccountSwitchProviderMap<T>(
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
-  cooldownKey: string,
+  cooldownKey: string | undefined,
   resetAt: number,
   handledCutIds: readonly string[],
   now: number,
@@ -89,7 +106,7 @@ export function nextAutomaticAccountSwitchState(
       nextCooldowns[key] = until
     }
   }
-  if (Number.isFinite(resetAt) && resetAt > now) {
+  if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
     nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
   }
   for (const [key, until] of Object.entries(extraCooldowns ?? {})) {

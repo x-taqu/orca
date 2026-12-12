@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/automatic-account-switch-state'
+import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { ClaudeAccountService } from '../../claude-accounts/service'
 import { HostAccountMutationQueue } from './host-account-mutation-queue'
 
@@ -59,7 +59,9 @@ it('a person moving the Claude host account (pick, remove) dismisses earlier quo
         userConfigDir: () => '/unused/personal',
         systemDefaultHome: () => '/unused/personal',
         copiedLoginIntoSystemDefault: () => false,
-        coveredBySystemDefault: () => true
+        coveredBySystemDefault: () => true,
+        userHome: '/unused',
+        systemDefaultLoginAsync: async () => null
       },
       syncForCurrentSelection,
       publishAll: async () => {},

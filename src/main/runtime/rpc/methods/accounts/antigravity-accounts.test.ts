@@ -21,8 +21,10 @@ import {
   onAgySharedServersRetire,
   type AgySharedServerRetireScope
 } from '../../../../antigravity/agy-direct-login-revision'
-import { automaticAccountSwitchAfter } from '../../../../../shared/settings/automatic-account-switch-state'
-import type { AutomaticAccountSwitchSettings } from '../../../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAfter,
+  type AutomaticAccountSwitchSettings
+} from '../../../../../shared/settings/host-owned-settings'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 // These account switches use the fixture's login, regardless of which CLI is installed on the host.

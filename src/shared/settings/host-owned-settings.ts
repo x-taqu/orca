@@ -2,7 +2,6 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
-import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -20,28 +19,23 @@ import { BOT_MEMORY_MANAGEMENT_MODES } from '../bots-global-settings'
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
 
-export type AutomaticAccountSwitching = boolean
-export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
-export type AccountCooldowns = Partial<
-  Record<AutomaticAccountSwitchProvider, Record<string, number>>
->
-export type AutomaticAccountSwitchHandledCuts = Partial<
-  Record<AutomaticAccountSwitchProvider, string[]>
->
-export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
-export type AutomaticAccountSwitchSettings = {
-  automaticAccountSwitching?: AutomaticAccountSwitching
-  accountCooldowns?: AccountCooldowns
-  automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
-  // When a person last picked the host account or turned switching off; earlier quota stops never switch.
-  automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
-  // Read-only upgrade floor from pre-cooldown settings.json; never written.
-  automaticAccountSwitchHistory?: Partial<
-    Record<AutomaticAccountSwitchProvider, { through?: unknown }>
-  >
-}
-export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
-export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
+// Split out to keep this module within the source budget; re-exported so importers keep one path.
+export {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  DEFAULT_ACCOUNT_COOLDOWN_MS,
+  automaticAccountSwitchAfter,
+  cutCooldownResetAt,
+  dismissAutomaticAccountSwitchCuts,
+  nextAutomaticAccountSwitchState,
+  readAutomaticAccountSwitchHandledCuts,
+  restoreAutomaticAccountSwitchProviderMap,
+  type AccountCooldowns,
+  type AutomaticAccountSwitchFloors,
+  type AutomaticAccountSwitchHandledCuts,
+  type AutomaticAccountSwitchProvider,
+  type AutomaticAccountSwitchSettings,
+  type AutomaticAccountSwitching
+} from './automatic-account-switch-state'
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
@@ -51,7 +45,6 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
-  experimentalRustTerminalHost: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
@@ -99,7 +92,6 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
-  experimentalRustTerminalHost: false,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
@@ -107,7 +99,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
-  nativeChatAutoContinueAfterUsageLimit: false,
+  nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatInheritShellEnvironment: true,

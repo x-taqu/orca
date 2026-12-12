@@ -1,6 +1,8 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../shared/settings/host-owned-settings'
-import { dismissAutomaticAccountSwitchCuts } from '../../../shared/settings/automatic-account-switch-state'
+import {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  dismissAutomaticAccountSwitchCuts
+} from '../../../shared/settings/host-owned-settings'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
