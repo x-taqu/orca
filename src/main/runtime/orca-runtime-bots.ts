@@ -5,7 +5,9 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { IMessageHost } from '../imessage/imessage-host'
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -16,9 +18,9 @@ import {
   lookAroundStoreFile
 } from '../bots/bot-look-around-store'
 import { revokeDeletedBotLocalToken } from '../bots/bot-local-token'
-import { setBotMemoryPolicySettingsSource } from '../bots/memory-policy/bot-memory-policy'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { botMemoryEditorSave } from '../bots/bot-memory-editor-save'
 import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
@@ -31,10 +33,8 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
-import {
-  watchBotSettingsChangeSources,
-  revokeLocalBotTokensOnSwitchOff
-} from '../bots/bot-settings-change-sources'
+import { botItemDispatchHolds } from './orca-runtime-bot-item-holds'
+import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
@@ -65,12 +65,24 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
-  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
+  larkHost: LarkHostService | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
   readonly unsettledBotSessions = new UnsettledBotSessions()
+
+  override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
+    return botMemoryEditorSave(path, {
+      bots: () => this.bots.list(),
+      botsRoot: botsRootFolder,
+      fs: localBotHomeFilesystem,
+      record: this.bots.memory
+    })
+  }
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -117,23 +129,22 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      void this.botSharePicks()
-        .then((picks) => picks.forget(botId))
-        .catch(() => undefined)
+      const pendingPicks = this.botSharePicks()
+      void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost
           ? this.telegramHost.forgetBot(botId)
-          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
       )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
       revokeDeletedBotLocalToken(botId)
     }
@@ -245,25 +256,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
-  protected readonly botItemDispatchHolds = {
-    writeRevision: () => this.botItems.itemWrites.value,
-    readHeldDispatches: async (dispatchIds: readonly string[]) => {
-      try {
-        const store = await this.botItems.existingStore(false)
-        if (!store) {
-          return new Set<string>()
-        }
-        const holds = await store.activeCleanupHolds({
-          dispatches: dispatchIds,
-          prs: [],
-          automations: []
-        })
-        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
-      } catch {
-        return 'unverified' as const
-      }
-    }
-  }
+  protected readonly botItemDispatchHolds = botItemDispatchHolds(() => this.botItems)
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
@@ -293,15 +286,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
   protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
     this.botChangeNotices.changed({ kinds: ['settings'] })
-  )
-  // An owner turning the local write switch off ends the tokens it allowed; none outlives it.
-  protected readonly stopLocalTokenRevokeOnSwitchOff = revokeLocalBotTokensOnSwitchOff(
-    this.store,
-    () => this.bots.list()
-  )
-  // Every bot's memory management reads the owner's settings as they are now, not at a start.
-  protected readonly botMemoryPolicySettings = setBotMemoryPolicySettingsSource(
-    () => this.store?.getSettings() ?? null
   )
 
   private syncProjectBoundBotMcpScopesSnapshot(): void {

@@ -59,39 +59,26 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         {enableRow}
         {enabled ? (
-          <>
-            <SettingsSwitchRow
-              label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
-              description={t(
-                'settings.bots.askNewHomeChatDescription',
-                'Confirm before New Home Chat replaces the conversation a bot carries.'
-              )}
-              checked={!settings.skipNewHomeChatConfirm}
-              onChange={() =>
-                updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
-              }
-            />
-            <SettingsSwitchRow
-              label={t(
-                'settings.bots.allowLocalSurfaceWrites',
-                'Allow local sessions to write items as a bot'
-              )}
-              description={t(
-                'settings.bots.allowLocalSurfaceWritesDescription',
-                'Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way.'
-              )}
-              checked={settings.allowLocalBotSurfaceWrites === true}
-              onChange={() =>
-                updateSettings({
-                  allowLocalBotSurfaceWrites: settings.allowLocalBotSurfaceWrites !== true
-                })
-              }
-            />
-          </>
+          <SettingsSwitchRow
+            label={t(
+              'settings.bots.allowLocalSurfaceWrites',
+              'Allow local sessions to write items as a bot'
+            )}
+            description={t(
+              'settings.bots.allowLocalSurfaceWritesDescription',
+              'Lets a local program or agent that holds a bot’s local write token, such as a voice session, add and change that bot’s items outside its chats. Off by default, turning it off ends the tokens it allowed, and commands from a paired device never write this way.'
+            )}
+            checked={settings.allowLocalBotSurfaceWrites === true}
+            onChange={() =>
+              updateSettings({
+                allowLocalBotSurfaceWrites: settings.allowLocalBotSurfaceWrites !== true
+              })
+            }
+          />
         ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow

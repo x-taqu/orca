@@ -1,8 +1,10 @@
 // Pure state transitions for automatic account switching, and the settings shape they read.
-import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
+import {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  type AutomaticAccountSwitchProvider
+} from '../agent-accounts/automatic-switch-providers'
 
 export type AutomaticAccountSwitching = boolean
-export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
 export type AccountCooldowns = Partial<
   Record<AutomaticAccountSwitchProvider, Record<string, number>>
 >
@@ -21,7 +23,8 @@ export type AutomaticAccountSwitchSettings = {
     Record<AutomaticAccountSwitchProvider, { through?: unknown }>
   >
 }
-export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
+export type { AutomaticAccountSwitchProvider }
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 
 const MAX_HANDLED_SWITCH_CUTS = 64

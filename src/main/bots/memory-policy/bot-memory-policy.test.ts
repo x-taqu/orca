@@ -54,6 +54,7 @@ function homeFs(files: Record<string, string> = {}) {
     readBytes: async () => null,
     listNames: async () => [...written.keys()],
     statFile: async () => null,
+    fileMissing: async (path: string) => !written.has(path),
     writeBytes: async () => {},
     replaceBytes: async () => {},
     writeText: async (path: string, text: string, options?: { exclusive?: boolean }) => {
@@ -95,13 +96,21 @@ function launchTurn(
     undefined,
     currentBotRules ?? (() => ({ name: null, block: null }))
   )
-  turn.launched('s1', 'bot-1', FOLDER, launched, true, {
-    block: currentBotRules?.(WHERE.botId, 's1').block ?? '## Rules\n\n- one',
-    name: 'Scout',
-    delivered: true,
-    recorded: null,
-    rebuilt: false
-  })
+  turn.launched(
+    's1',
+    'bot-1',
+    FOLDER,
+    launched,
+    true,
+    {
+      block: currentBotRules?.(WHERE.botId, 's1').block ?? '## Rules\n\n- one',
+      name: 'Scout',
+      delivered: true,
+      recorded: null,
+      rebuilt: false
+    },
+    false
+  )
   return turn
 }
 
