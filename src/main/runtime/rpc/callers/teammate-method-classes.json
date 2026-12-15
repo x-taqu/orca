@@ -820,6 +820,8 @@
     "bots.linear.unlink",
     "bots.links.list",
     "bots.links.unlink",
+    "bots.localToken.issue",
+    "bots.localToken.revoke",
     "bots.lookAround.lookNow",
     "bots.lookAround.set",
     "bots.memory.edit",

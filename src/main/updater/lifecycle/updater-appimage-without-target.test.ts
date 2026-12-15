@@ -15,6 +15,7 @@ vi.mock('electron', async () => {
 vi.mock('../mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: () => {}
 }))
+vi.mock('../releases/updater-fork-policy', () => ({ FORK_DISABLES_UPSTREAM_UPDATES: false }))
 // Inactive like electron-updater's AppImage updater without $APPIMAGE: a check resolves null.
 const jsUpdater = Object.assign(new EventEmitter(), {
   setFeedURL: vi.fn(),
