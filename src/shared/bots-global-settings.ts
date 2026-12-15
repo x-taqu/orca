@@ -34,7 +34,7 @@ export type BotsGlobalSettings = BotMemoryPolicySettings & {
   /** Lets a local process outside a bot's chats (a voice session in its home, say) write that bot's
    *  items when it presents the bot's own Orca token. Off unless set; paired devices never may. */
   allowLocalBotSurfaceWrites?: boolean
-  /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
+  /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
