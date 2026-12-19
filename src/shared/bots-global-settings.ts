@@ -36,8 +36,12 @@ export type BotsGlobalSettings = BotMemoryPolicySettings & {
   allowLocalBotSurfaceWrites?: boolean
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
+  /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
+  skipBotAgentSwitchConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
+  /** A person's message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer. */
+  botFollowUps?: 'steer' | 'queue'
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */
   avatarGenerationAgent?: AvatarImageAgent
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
@@ -45,3 +49,13 @@ export type BotsGlobalSettings = BotMemoryPolicySettings & {
   /** Orca's memory management for every bot unless a custom setup is chosen. */
   botMemoryManagementMode?: BotMemoryManagementMode
 }
+
+/** The Settings › Bots values the runtime store's settings snapshot exposes. */
+export type BotRuntimeSettings = Pick<
+  BotsGlobalSettings,
+  | 'allowLocalBotSurfaceWrites'
+  | 'botMemoryManagementMode'
+  | 'botMemoryAllowDirectEdit'
+  | 'botMemoryPreserveAgentsMd'
+  | 'botMemoryDisableJournalAppend'
+>

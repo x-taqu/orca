@@ -1,5 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { BotRuntimeSettings } from '../../../shared/bots-global-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
 export type RuntimeStore = {
@@ -115,6 +116,7 @@ export type RuntimeStore = {
   applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
   getUI?: Store['getUI']
+  getActivityMarkRecords?: Store['getActivityMarkRecords']
   onUIChanged?: Store['onUIChanged']
   updateUI?: Store['updateUI']
   recordFeatureInteraction?: Store['recordFeatureInteraction']
@@ -156,6 +158,9 @@ export type RuntimeStore = {
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+    claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
+    httpProxyUrl?: GlobalSettings['httpProxyUrl']
+    httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
     activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
     activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
     activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
@@ -233,12 +238,6 @@ export type RuntimeStore = {
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
-    allowLocalBotSurfaceWrites?: GlobalSettings['allowLocalBotSurfaceWrites']
-    // Read by every bot's memory policy: what Orca writes in a bot's own home.
-    botMemoryManagementMode?: GlobalSettings['botMemoryManagementMode']
-    botMemoryAllowDirectEdit?: GlobalSettings['botMemoryAllowDirectEdit']
-    botMemoryPreserveAgentsMd?: GlobalSettings['botMemoryPreserveAgentsMd']
-    botMemoryDisableJournalAppend?: GlobalSettings['botMemoryDisableJournalAppend']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
     compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
     minimaxGroupId?: GlobalSettings['minimaxGroupId']
@@ -277,21 +276,24 @@ export type RuntimeStore = {
     nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
+    botFollowUps?: GlobalSettings['botFollowUps']
     nativeChatCiResultLines?: GlobalSettings['nativeChatCiResultLines']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
+    nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']
     nativeChatClaudeArtifactTool?: GlobalSettings['nativeChatClaudeArtifactTool']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
+    experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  }
+  } & BotRuntimeSettings
   // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
   updateSettings?: (
     updates: Partial<GlobalSettings>,

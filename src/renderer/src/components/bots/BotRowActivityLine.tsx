@@ -15,9 +15,9 @@ import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -70,7 +70,8 @@ export function useBotRowLine(
     [bot.paused, bot.chatSessionId, links, chats]
   )
   // Its chats' and threads' own status rows: a settled chat has no tab, so the home's row list drops it.
-  const ownEntries = useAppStore(
+  const ownEntries = useAppStoreFields(
+    ['agentStatusByPaneKey'],
     useShallow((state) =>
       paneKeys.flatMap((paneKey) => {
         const entry = state.agentStatusByPaneKey.get(paneKey)
@@ -299,10 +300,7 @@ export function BotHoverLatestLine({
     line.kind === 'activity' && line.at !== null
       ? formatUiRelativeTime(line.at - now, intlLocale)
       : null
-  // Block markers first (list bullets, headings, quotes), then inline links and emphasis.
-  const text = stripInlineMarkdownForToc(
-    lineText(t, line, now).replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
-  )
+  const text = lineText(t, line, now)
   return (
     <div
       className={cn(

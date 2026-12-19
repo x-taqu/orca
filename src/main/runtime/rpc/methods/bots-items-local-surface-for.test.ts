@@ -120,6 +120,10 @@ async function setup(options: { outsideCaller?: boolean } = {}) {
       getMessageById: () => ({ to_handle: `orca_session_id:${LANDED}` }),
       listBotConversationActsFor: () => new Map()
     }),
+    getExistingOrchestrationDb: () => ({
+      getMessageById: () => ({ to_handle: `orca_session_id:${LANDED}` }),
+      listBotConversationActsFor: () => new Map()
+    }),
     botItems: {
       store: () => store,
       numbers: { saw: () => {} },
