@@ -32,7 +32,6 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
-import { botItemDispatchHolds } from './orca-runtime-bot-item-holds'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -258,7 +257,25 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
-  protected readonly botItemDispatchHolds = botItemDispatchHolds(() => this.botItems)
+  protected readonly botItemDispatchHolds = {
+    writeRevision: () => this.botItems.itemWrites.value,
+    readHeldDispatches: async (dispatchIds: readonly string[]) => {
+      try {
+        const store = await this.botItems.existingStore(false)
+        if (!store) {
+          return new Set<string>()
+        }
+        const holds = await store.activeCleanupHolds({
+          dispatches: dispatchIds,
+          prs: [],
+          automations: []
+        })
+        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
+      } catch {
+        return 'unverified' as const
+      }
+    }
+  }
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomations(entries: BotAutomationSync['entries']): BotAutomationSync['results']
