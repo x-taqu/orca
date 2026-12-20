@@ -17,6 +17,7 @@ import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
+import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
 import { localSurfaceCaller } from './bots-items-local-surface'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
@@ -40,8 +41,8 @@ export async function addItem(
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   // An outside local session has no turn of its own, so it attributes nothing to the Home Chat's last.
-  const { startedIn, actsFor } = writer.localSurface
-    ? { startedIn: null, actsFor: null }
+  const { startedIn, actsFor, slackOrigin } = writer.localSurface
+    ? { startedIn: null, actsFor: null, slackOrigin: null }
     : await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
@@ -60,6 +61,7 @@ export async function addItem(
     const outcome = await store.add(
       {
         ...fields,
+        ...(slackOrigin ? { slackOrigin } : {}),
         ownerBotId: writer.bot.id,
         chatId: writer.actor.chatId,
         source: writer.source,
@@ -115,22 +117,31 @@ export async function addItem(
  *  for; neither when the turn can't be read, which never stops the add. */
 async function turnStart(
   context: RpcContext,
-  writer: Pick<BotItemWriter, 'sessionId' | 'actor'>
-): Promise<{ startedIn: string | null; actsFor: BotRequestAsker[] | null }> {
+  writer: Pick<BotItemWriter, 'sessionId' | 'actor' | 'bot'>
+): Promise<{
+  startedIn: string | null
+  actsFor: BotRequestAsker[] | null
+  slackOrigin: BotItemSlackOrigin | null
+}> {
   try {
-    const { place, actsFor } = await readBotTurnStart(
+    const { place, actsFor, slackOrigin } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
       writer.sessionId,
-      writer.actor.chatId
+      writer.actor.chatId,
+      writer.bot.id
     )
-    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor) }
+    return {
+      startedIn: place?.url ?? null,
+      actsFor: actsFor && keptAskers(actsFor),
+      slackOrigin
+    }
   } catch (error) {
     // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return { startedIn: null, actsFor: null }
+    return { startedIn: null, actsFor: null, slackOrigin: null }
   }
 }
 

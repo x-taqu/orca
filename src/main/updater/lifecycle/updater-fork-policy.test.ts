@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { autoUpdater, powerMonitor } from 'electron'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { FORK_DISABLES_UPSTREAM_UPDATES } from '../releases/updater-fork-policy'
+import { runWindowsBridgeOneHop } from '../windows-bridge-onehop/runner'
 import { UpdaterSetup } from './updater-setup'
 
 const version = '1.4.273'
@@ -128,5 +129,35 @@ it.runIf(FORK_DISABLES_UPSTREAM_UPDATES)(
     created.publishUpstreamRequiredDownload()
     expect(created.status()).toEqual({ state: 'idle' })
     expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
+  }
+)
+
+it.runIf(FORK_DISABLES_UPSTREAM_UPDATES)(
+  'stops the Windows bridge one-hop update before it reads the release feed',
+  async () => {
+    const unreachable = (..._args: unknown[]): never => {
+      throw new Error('the fork policy must stop the one-hop update first')
+    }
+    const result = await runWindowsBridgeOneHop({
+      arch: 'x64',
+      isOrcadSidecar: false,
+      currentVersion: '1.4.307',
+      originVersion: '1.4.306',
+      automaticUpdateMode: 'auto',
+      readState: unreachable,
+      writeState: unreachable,
+      prepareProxy: unreachable,
+      resolveFeed: unreachable,
+      prepareUpdaterProxy: unreachable,
+      loadAutoUpdater: unreachable,
+      createUpdaterLogger: unreachable,
+      resolveInstallDirectory: unreachable,
+      createFinishingWindow: unreachable,
+      setStartupUpdateInstallInProgress: () => {},
+      armExitWatchdog: () => {},
+      disarmExitWatchdog: () => {},
+      subscribeBeforeQuit: unreachable
+    })
+    expect(result).toEqual({ action: 'continue', reason: 'updates-disabled' })
   }
 )
