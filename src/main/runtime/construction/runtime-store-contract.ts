@@ -1,11 +1,11 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { BotRuntimeSettings } from '../../../shared/bots-global-settings'
+import type { BotSettings, GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
 export type RuntimeStore = {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
+  getSshTarget?: Store['getSshTarget']
   getRepo: Store['getRepo']
   getRepoForHost?: Store['getRepoForHost']
   getRepoRegistrations?: Store['getRepoRegistrations']
@@ -149,7 +149,7 @@ export type RuntimeStore = {
   getSettings(): {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
-    agentCliAutoUpdatePromptSeen?: boolean
+    agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
@@ -210,6 +210,7 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
+    agentHookAdmission?: GlobalSettings['agentHookAdmission']
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
@@ -236,6 +237,7 @@ export type RuntimeStore = {
     githubProjects?: GlobalSettings['githubProjects']
     experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
+    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
@@ -293,12 +295,13 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & BotRuntimeSettings
+  } & BotSettings
   // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
 }

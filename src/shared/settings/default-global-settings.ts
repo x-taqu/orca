@@ -1,5 +1,4 @@
 import type { GlobalSettings } from './global-settings-types'
-import { BOT_GLOBAL_SETTING_DEFAULTS } from '../bots-global-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
@@ -40,6 +39,7 @@ export function buildDefaultSettings(args: {
   return {
     workspaceDir: args.workspaceDir,
     worktreeVisibilityDefaults: { external: 'hide' },
+    // New profiles only; saved profiles without a choice keep botWorkspaces off (keepBotWorkspacesCleanupOffForExistingProfiles).
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
     workspaceDirHistory: [],
@@ -175,7 +175,7 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showPluginsButton: false,
+    showPluginsButton: true,
     // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
     showMobileButton: false,
     showPinnedWorktreesInGroups: false,
@@ -235,7 +235,6 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
-    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
@@ -278,7 +277,13 @@ export function buildDefaultSettings(args: {
     terminalJISYenToBackslash: false,
     experimentalMobile: false,
     mobileEmulatorEnabled: true,
-    ...BOT_GLOBAL_SETTING_DEFAULTS,
+    botsEnabled: true,
+    allowLocalBotSurfaceWrites: false,
+    // Why: every bot keeps Orca's own memory management until the owner opts into a custom setup.
+    botMemoryManagementMode: 'orca',
+    botMemoryAllowDirectEdit: true,
+    botMemoryPreserveAgentsMd: true,
+    botMemoryDisableJournalAppend: true,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,

@@ -3,30 +3,24 @@
 // turn under that build, and a rename on the next turn of each chat.
 
 import type { BotAgent } from '../../shared/bot-types'
+import { formatBotRulesText, formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
+import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
-import { botNameLine } from './bot-preamble'
-import type { BotCurrentRules } from './bot-turn-context-types'
+import { botRulesBlock, type BotRulesOwner } from './bot-preamble'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
 
-/** What an update sends: the launch prompt's name line, then the block. */
-const rulesText = ({ block, name }: { block: string; name: string }): string =>
-  `${botNameLine(name)}\n\n${block}`
-
 /** The key a session's receipt stores for what an update sends. */
 export const botRulesKey = (rules: { block: string; name: string }): string =>
-  fingerprint(`${KEY_VERSION}\n${rulesText(rules)}`)
-
-const COPY =
-  '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
+  fingerprint(`${KEY_VERSION}\n${formatBotRulesText(rules)}`)
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {
   /** The Tools and Rules this host renders for the session's agent. */
   block: string
-  /** Session provider so dynamic host-setting rules refresh on the next turn of running chats. */
+  /** Session provider so dynamic host-setting and per-bot chat app rules refresh on later turns. */
   agent?: BotAgent
   /** The bot's name the launch prompt states. */
   name: string
@@ -67,30 +61,20 @@ export function botLaunchedInstructions(rules: BotTurnRules): { key: string; reb
   return { key: botRulesKey(rules), rebuilt: rules.rebuilt }
 }
 
-/** `known` as this host has it now. A block its agent was never given leaves `held` unknown, which
- *  sends the block on the next turn through the usual rules update. */
-export function botRulesAt(known: BotTurnRules, current: BotCurrentRules): BotTurnRules {
-  const named = { ...known, name: current.name ?? known.name }
-  if (current.block === null || current.block === named.block) {
-    return named
-  }
-  const held = named.held === botRulesKey(named) ? null : named.held
-  return { ...named, block: current.block, held }
-}
-
-/** `plan` for a bot chat with its Tools and Rules as this host renders them now: a rename or a memory
- *  setting changed mid-chat reaches the next turn through the usual rules update. */
-export function withBotRulesAt(
-  known: BotTurnRules,
-  current: BotCurrentRules,
-  held: string | null | undefined,
-  plan: StructuredAgentSessionTurnContextPlan | null,
-  sessionId: string,
-  write: (sessionId: string, patch: { orcaRules: BotTurnRules }) => void
-): StructuredAgentSessionTurnContextPlan | null {
-  return withBotRulesUpdate(botRulesAt(known, current), held, plan, (rules) =>
-    write(sessionId, { orcaRules: rules })
-  )
+/** Refreshes a running chat's rules block and name from live bot and chat-app state. */
+export function resolvedBotTurnRules(
+  orcaRules: BotTurnRules,
+  botId: string,
+  bot: BotRulesOwner | null,
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+): BotTurnRules {
+  const { agent, block, name } = orcaRules
+  const nextChatApps = currentBotChatApps && agent ? currentBotChatApps(botId, agent) : null
+  const nextBlock =
+    agent && (nextChatApps !== null || bot !== null)
+      ? botRulesBlock(agent, bot, nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined))
+      : block
+  return { ...orcaRules, block: nextBlock, name: bot?.name ?? name }
 }
 
 /** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the
@@ -116,10 +100,9 @@ export function withBotRulesUpdate(
   }
   return {
     ...plan,
-    text: [
-      ...(send ? [`${COPY}\n\n${rulesText(rules)}`] : []),
-      ...(plan?.text ? [plan.text] : [])
-    ].join('\n\n'),
+    text: [...(send ? [formatBotRulesUpdate(rules)] : []), ...(plan?.text ? [plan.text] : [])].join(
+      '\n\n'
+    ),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)

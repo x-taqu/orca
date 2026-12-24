@@ -4,16 +4,6 @@ import type { AvatarImageAgent } from './avatar-generation/avatar-generation-con
 export const BOT_MEMORY_MANAGEMENT_MODES = ['orca', 'custom'] as const
 export type BotMemoryManagementMode = (typeof BOT_MEMORY_MANAGEMENT_MODES)[number]
 
-/** Settings › Bots for a host that never changed them. */
-export const BOT_GLOBAL_SETTING_DEFAULTS = {
-  botsEnabled: true,
-  allowLocalBotSurfaceWrites: false,
-  botMemoryManagementMode: 'orca',
-  botMemoryAllowDirectEdit: true,
-  botMemoryPreserveAgentsMd: true,
-  botMemoryDisableJournalAppend: true
-} as const
-
 /** The switches a custom setup turns on; each is ignored while the mode is 'orca'. */
 export type BotMemoryPolicySettings = {
   /** MEMORY.md is the bot's own: Orca stops putting back lines it removed and stops tagging `· from:`. */
@@ -51,7 +41,7 @@ export type BotsGlobalSettings = BotMemoryPolicySettings & {
 }
 
 /** The Settings › Bots values the runtime store's settings snapshot exposes. */
-export type BotRuntimeSettings = Pick<
+export type BotSettings = Pick<
   BotsGlobalSettings,
   | 'allowLocalBotSurfaceWrites'
   | 'botMemoryManagementMode'

@@ -33,10 +33,10 @@ export function revokeLocalBotTokensOnSwitchOff(
 /** What a bot's settings rows show that changes outside its settings: setup cards re-read the bot's
  *  Google setup run, and tool rows re-read on a sign-in or a credential that ends (a tool removed, a
  *  sign-in replaced). Returns the stops. */
-export function watchBotSettingsChangeSources(changed: () => void): (() => void)[] {
+export function watchBotSettingsChangeSources(changed: (botId?: string) => void): (() => void)[] {
   return [
-    googleSetupRuns().onChange(changed),
+    googleSetupRuns().onChange((run) => changed(run.botId)),
     onBotToolSignInChanged(() => changed()),
-    onBotToolCredentialEnded(changed)
+    onBotToolCredentialEnded(() => changed())
   ]
 }

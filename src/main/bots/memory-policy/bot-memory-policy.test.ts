@@ -3,6 +3,7 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { botConnectedChatApps } from '../../../shared/connectors/chat-app-registry'
 import { makeTestBot } from '../bot.test-fixture'
 import { botRulesBlock } from '../bot-preamble'
 import { generatedBotHomeFiles, writeBotHome } from '../bot-home'
@@ -10,7 +11,6 @@ import { createBotMemoryJournal } from '../bot-memory-journal-runtime'
 import { readdGuard } from '../bot-memory-readd-guard'
 import { createBotMemoryRecord, tagBotMemoryFile } from '../bot-memory-record'
 import { createBotTurnContext } from '../bot-turn-context'
-import type { BotCurrentRules } from '../bot-turn-context-types'
 import {
   collectExtraMemoryContextUpdates,
   journalAppendDisabled,
@@ -78,13 +78,16 @@ const said = (): AgentJournalMessageItem => ({
   blocks: [{ type: 'text', text: 'go' }]
 })
 
-/** A launched chat; `currentBotRules` is what this host renders for the bot now, as the wiring's does. */
+/** A launched chat; `bot` is what this host has now, as the wiring's does. */
 function launchTurn(
   fs: ReturnType<typeof homeFs>,
   /** The files its agent's launch prompt carried; the default matches a home with neither file. */
   launched: { soul: string | null; memory: string | null } = { soul: null, memory: null },
-  currentBotRules?: (botId: string, sessionId: string) => BotCurrentRules
+  options: { agent?: 'claude' | 'codex'; bot?: ReturnType<typeof makeTestBot> } = {}
 ) {
+  const agent = options.agent ?? 'claude'
+  const bot = options.bot ?? null
+  const block = bot ? botRulesBlock(agent, bot, botConnectedChatApps(bot)) : '## Rules\n\n- one'
   const turn = createBotTurnContext(
     fs,
     undefined,
@@ -94,7 +97,7 @@ function launchTurn(
     undefined,
     undefined,
     undefined,
-    currentBotRules ?? (() => ({ name: null, block: null }))
+    () => bot
   )
   turn.launched(
     's1',
@@ -103,7 +106,8 @@ function launchTurn(
     launched,
     true,
     {
-      block: currentBotRules?.(WHERE.botId, 's1').block ?? '## Rules\n\n- one',
+      block,
+      agent,
       name: 'Scout',
       delivered: true,
       recorded: null,
@@ -316,10 +320,8 @@ describe('a running chat', () => {
   it('is sent the new Rules when the memory policy changes mid-chat', async () => {
     const memory = '- one\n'
     const fs = homeFs({ [MEMORY]: memory })
-    const turn = launchTurn(fs, { soul: null, memory }, () => ({
-      name: 'Scout',
-      block: botRulesBlock('claude')
-    }))
+    const bot = makeTestBot({ name: 'Scout', agent: 'claude' })
+    const turn = launchTurn(fs, { soul: null, memory }, { bot })
     const before = await turn.plan('s1', said())
     expect(before?.text ?? '').not.toContain('[Orca rules update:')
     before?.given({ instructionsRecorded: true })
@@ -338,11 +340,12 @@ describe('a chat running on another agent', () => {
     const memory = '- one\n'
     const fs = homeFs({ [MEMORY]: memory })
     // The bot's own agent is claude; this chat runs on codex, whose block is the one it launched with.
-    const codex = botRulesBlock('codex')
-    const turn = launchTurn(fs, { soul: null, memory }, () => ({ name: 'Scout', block: codex }))
+    const bot = makeTestBot({ name: 'Scout', agent: 'claude' })
+    const codex = botRulesBlock('codex', bot, botConnectedChatApps(bot))
+    const turn = launchTurn(fs, { soul: null, memory }, { agent: 'codex', bot })
     expect((await turn.plan('s1', said()))?.text ?? '').not.toContain('[Orca rules update:')
     // The same turn with the bot's own agent's block would look like a change and be sent.
-    expect(botRulesBlock('claude')).not.toBe(codex)
+    expect(botRulesBlock('claude', bot, botConnectedChatApps(bot))).not.toBe(codex)
   })
 })
 

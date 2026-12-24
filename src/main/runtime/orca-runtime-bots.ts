@@ -5,6 +5,7 @@ import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import { forgetTelegramHostForBot } from '../telegram/forget-telegram-host'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
@@ -140,11 +141,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      void (
-        this.telegramHost
-          ? this.telegramHost.forgetBot(botId)
-          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
-      )?.catch(() => undefined)
+      forgetTelegramHostForBot(botId, this.telegramHost, this.telegramHostLifecycle)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
       revokeDeletedBotLocalToken(botId)
@@ -244,7 +241,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     store: () => this.store,
     // Closed items also go to each bot's memory/journal/.
     notify: (scope) => this.botJournal(scope),
-    sendMail: (mail) => this.botSessions.sendItemMail(mail)
+    sendMail: (mail) => this.botSessions.sendItemMail(mail),
+    orchestrationDb: () => this.getExistingOrchestrationDb()
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
@@ -303,8 +301,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
 
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
-  protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
-    this.botChangeNotices.changed({ kinds: ['settings'] })
+  protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources((botId) =>
+    this.botChangeNotices.changed({ kinds: ['settings'], ...(botId ? { botIds: [botId] } : {}) })
   )
 
   private syncProjectBoundBotMcpScopesSnapshot(): void {
@@ -339,6 +337,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   notifyBotsChanged = (scope: BotChangeScope = {}): void => this.botChangeNotices.changed(scope)
+
+  /** Connector settings can change before this host has any bots. */
+  notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)

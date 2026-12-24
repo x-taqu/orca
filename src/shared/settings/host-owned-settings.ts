@@ -2,6 +2,11 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
+import {
+  finiteTimestamp,
+  mergeAutomaticAccountSwitchHandledCuts
+} from './automatic-switch-walk-cuts'
 export * from './automatic-switch-walk-cuts'
 import {
   ProviderAccountOrderSchema,
@@ -15,28 +20,120 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
-import { BOT_MEMORY_MANAGEMENT_MODES } from '../bots-global-settings'
+import { BOT_MEMORY_HOST_FALLBACKS, BOT_MEMORY_HOST_SHAPE } from './bot-memory-policy-settings'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
 
-// Split out to keep this module within the source budget; re-exported so importers keep one path.
-export {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  DEFAULT_ACCOUNT_COOLDOWN_MS,
-  automaticAccountSwitchAfter,
-  cutCooldownResetAt,
-  dismissAutomaticAccountSwitchCuts,
-  nextAutomaticAccountSwitchState,
-  readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap,
-  type AccountCooldowns,
-  type AutomaticAccountSwitchFloors,
-  type AutomaticAccountSwitchHandledCuts,
-  type AutomaticAccountSwitchProvider,
-  type AutomaticAccountSwitchSettings,
-  type AutomaticAccountSwitching
-} from './automatic-account-switch-state'
+export type AutomaticAccountSwitching = boolean
+export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
+export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
+export type AccountCooldowns = Partial<
+  Record<AutomaticAccountSwitchProvider, Record<string, number>>
+>
+export type AutomaticAccountSwitchHandledCuts = Partial<
+  Record<AutomaticAccountSwitchProvider, string[]>
+>
+export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
+export type AutomaticAccountSwitchSettings = {
+  automaticAccountSwitching?: AutomaticAccountSwitching
+  accountCooldowns?: AccountCooldowns
+  // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
+  accountFallbackCooldowns?: AccountCooldowns
+  automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
+  // When a person last picked the host account or turned switching off; earlier quota stops never switch.
+  automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
+  // Read-only upgrade floor from pre-cooldown settings.json; never written.
+  automaticAccountSwitchHistory?: Partial<
+    Record<AutomaticAccountSwitchProvider, { through?: unknown }>
+  >
+}
+export { DEFAULT_ACCOUNT_COOLDOWN_MS, cutCooldownResetAt } from './account-fallback-cooldowns'
+
+export function automaticAccountSwitchAfter(
+  settings: AutomaticAccountSwitchSettings,
+  provider?: AutomaticAccountSwitchProvider
+): number {
+  if (settings.automaticAccountSwitching !== true) {
+    return Infinity
+  }
+  if (!provider) {
+    return 0
+  }
+  return Math.max(
+    finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
+    finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
+  )
+}
+/** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
+export function dismissAutomaticAccountSwitchCuts(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>,
+  providers: readonly AutomaticAccountSwitchProvider[],
+  now = Date.now()
+): Required<Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>> {
+  const floors: AutomaticAccountSwitchFloors = {}
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    const floor = Math.max(
+      finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider]),
+      providers.includes(provider) ? now : 0
+    )
+    if (floor > 0) {
+      floors[provider] = floor
+    }
+  }
+  return { automaticAccountSwitchFloors: floors }
+}
+export function readAutomaticAccountSwitchHandledCuts(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
+  provider: AutomaticAccountSwitchProvider
+): Set<string> {
+  const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
+  return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
+}
+export function restoreAutomaticAccountSwitchProviderMap<T>(
+  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
+  provider: AutomaticAccountSwitchProvider,
+  previous: T | undefined
+): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
+  const next = { ...current }
+  if (previous === undefined) {
+    delete next[provider]
+  } else {
+    next[provider] = previous
+  }
+  return Object.keys(next).length > 0 ? next : undefined
+}
+export function nextAutomaticAccountSwitchState(
+  settings: AutomaticAccountSwitchSettings,
+  provider: AutomaticAccountSwitchProvider,
+  cooldownKey: string | undefined,
+  resetAt: number,
+  handledCutIds: readonly string[],
+  now: number,
+  extraCooldowns?: Readonly<Record<string, number>>
+): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
+  const nextCooldowns: Record<string, number> = {}
+  const addCooldowns = (source: Readonly<Record<string, number>> | undefined) => {
+    for (const [key, until] of Object.entries(source ?? {})) {
+      if (Number.isFinite(until) && until > now) {
+        nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
+      }
+    }
+  }
+  addCooldowns(settings.accountCooldowns?.[provider])
+  if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
+    nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
+  }
+  addCooldowns(extraCooldowns)
+  const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  return {
+    accountCooldowns: { ...settings.accountCooldowns, [provider]: nextCooldowns },
+    automaticAccountSwitchHandledCuts: {
+      ...settings.automaticAccountSwitchHandledCuts,
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
+    }
+  }
+}
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
@@ -54,6 +151,7 @@ const HostOwnedSettingsSchema = z.object({
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
   nativeChatAutoName: z.boolean(),
+  antigravityChatNaming: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
@@ -72,11 +170,7 @@ const HostOwnedSettingsSchema = z.object({
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
   antigravityServerAutoUpdateEnabled: z.boolean(),
-  // Why host-owned: these decide what this computer's bots write in their own homes.
-  botMemoryManagementMode: z.enum(BOT_MEMORY_MANAGEMENT_MODES),
-  botMemoryAllowDirectEdit: z.boolean(),
-  botMemoryPreserveAgentsMd: z.boolean(),
-  botMemoryDisableJournalAppend: z.boolean(),
+  ...BOT_MEMORY_HOST_SHAPE,
   artifactSharingEnabled: z.boolean(),
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
@@ -106,6 +200,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
+  antigravityChatNaming: false,
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
@@ -120,10 +215,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
   antigravityServerAutoUpdateEnabled: true,
-  botMemoryManagementMode: 'orca',
-  botMemoryAllowDirectEdit: true,
-  botMemoryPreserveAgentsMd: true,
-  botMemoryDisableJournalAppend: true,
+  ...BOT_MEMORY_HOST_FALLBACKS,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
