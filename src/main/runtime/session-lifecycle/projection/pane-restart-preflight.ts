@@ -13,6 +13,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import { preserveBotTerminalMarker } from '../../../bots/terminal/bot-terminal-launch'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -283,14 +284,16 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
               providerSession,
               launchConfig: pty.launchConfig ?? undefined
             })
-          : ((this.store &&
-              resolveRecordedFreshAntigravityRestartCommand(
-                pty,
-                session,
-                this.store.getSettings().disabledTuiAgents,
-                () => this.resolveAgentLaunchRuntime(workspace, session.agent)
-              )) ??
-              this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent }))
+          : Promise.resolve(
+              (this.store &&
+                resolveRecordedFreshAntigravityRestartCommand(
+                  pty,
+                  session,
+                  this.store.getSettings().disabledTuiAgents,
+                  () => this.resolveAgentLaunchRuntime(workspace, session.agent)
+                )) ??
+                this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
+            ).then((fresh) => preserveBotTerminalMarker(pty.launchConfig, fresh))
       })
       .then((resume) => {
         if (exact && resume) {

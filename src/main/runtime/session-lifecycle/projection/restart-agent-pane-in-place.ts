@@ -245,6 +245,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,
+            allowBotTerminal: true,
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
             presentation: 'background',

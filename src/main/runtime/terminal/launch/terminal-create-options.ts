@@ -34,6 +34,8 @@ export type TerminalCreateOptions = {
   resumeProviderSession?: AgentProviderSessionMetadata
   /** `saved`: built from a pane's saved facts, which the host refuses for a chat's conversation. */
   resumeOrigin?: 'saved'
+  /** Main-internal: allows ORCA_BOT_TERMINAL launches from trusted window or main-restore paths. */
+  allowBotTerminal?: true
   launchToken?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string

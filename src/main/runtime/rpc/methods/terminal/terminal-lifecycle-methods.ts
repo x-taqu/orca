@@ -1,4 +1,5 @@
 import { TERMINAL_AGENT_TEAMS_METHODS } from './terminal-agent-teams-methods'
+import { hasBotTerminalMarker } from '../../../../bots/terminal/bot-terminal-launch'
 import { splitFocuses } from '../../../../bots/team-share/teammate-rules'
 import {
   windowTabCreateReply,
@@ -82,11 +83,17 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
             ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
             ...windowTabStartOptions(params),
+            allowBotTerminal: true,
             terminalImageViewerSupported: terminalImageViewerSupported(context)
           }
         )
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
+      }
+      if (hasBotTerminalMarker(params.env) || hasBotTerminalMarker(params.launchConfig?.agentEnv)) {
+        throw new Error(
+          'Bot terminal launch rejected: only allowed from the Orca window or saved tab restore.'
+        )
       }
       // A teammate's create in their own Home runs there, in their own workspace.
       const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)

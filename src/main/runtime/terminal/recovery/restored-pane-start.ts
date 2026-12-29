@@ -59,6 +59,8 @@ export type RestoredPaneTrigger = {
   resumeHint?: PaneResumeHint
   /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */
   preKillResume?: PreKillPaneResume
+  /** Launch config captured before restartPane killed a PTY with no provider conversation yet. */
+  preKillLaunchConfig?: SleepingAgentLaunchConfig
   /** Fresh agent to launch when a restarted plain-shell pane has no recorded session to resume. */
   fallbackLaunchAgent?: TuiAgent
 }

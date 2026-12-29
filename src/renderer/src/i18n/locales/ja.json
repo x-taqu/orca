@@ -35030,6 +35030,8 @@
       "unmuteCount": "通知のミュートを解除（{{count}} 件）"
     },
     "sideChats": "サイドチャット",
+    "terminal": "ターミナル",
+    "newTerminalWithAgent": "{{name}} との新規ターミナル · {{agent}}",
     "imessage": {
       "description": "Mac の iMessage でチャットします。",
       "name": "iMessage",
