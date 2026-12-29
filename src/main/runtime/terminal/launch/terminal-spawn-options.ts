@@ -81,6 +81,7 @@ export function terminalSpawnOptions({
         }
       : {}),
     ...callerSpawnScope(launchOpts),
+    ...(launchOpts.allowBotTerminal ? { allowBotTerminal: true as const } : {}),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
     ...(launchOpts.assertManualResume && { assertManualResume: launchOpts.assertManualResume }),
     ...(launchOpts.onBeforeProviderSpawn

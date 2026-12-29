@@ -22,8 +22,7 @@ import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-termi
 import { ptySizes } from '../delivery/visibility-state'
 import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
-import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
+import { withBotTerminalOrMcpServers } from '../../../bots/terminal/bot-terminal-launch'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
@@ -72,6 +71,7 @@ export type PtySpawnLaunchOptionsInput = {
   /** Host history is sampled before preparation; otherwise read it after OpenCode preparation. */
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
+  allowBotTerminal?: boolean
   getSettings?: () => GlobalSettings | undefined
   store: TrustInput['store']
   claudeAuth: TrustInput['claudeAuth']
@@ -82,7 +82,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   env: Record<string, string> | undefined
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
-  terminalMcp: TerminalMcpPaneLaunch | null
+  terminalMcp: Awaited<ReturnType<typeof withBotTerminalOrMcpServers>>['pane']
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -134,7 +134,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const mcp = await withSpawnTerminalMcpServers(input, {
+  const mcp = await withBotTerminalOrMcpServers(input, {
     launchAgent,
     command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     env,

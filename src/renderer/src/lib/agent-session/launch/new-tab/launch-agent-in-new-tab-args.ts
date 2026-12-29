@@ -40,6 +40,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   launchSource?: LaunchSource
   /** User-authored Quick Command label for local tabs created from the tab bar. */
   quickCommandLabel?: string | null
+  /** Launch-only env entries overlaid onto the terminal plan's agentEnv (also persisted for restore). */
+  launchEnv?: Readonly<Record<string, string>>
   /** Shell platform for the startup command; defaults to renderer OS. SSH/WSL worktrees run Linux even from Windows. */
   launchPlatform?: NodeJS.Platform
   /** Called after the prompt is actually delivered to the agent input path. */
@@ -70,6 +72,7 @@ export function snapshotAgentTabLaunchArgs(args: LaunchAgentInNewTabArgs): Launc
     ...(args.sessionOptions !== undefined ? { sessionOptions: { ...args.sessionOptions } } : {}),
     ...(args.chatSessionOptions !== undefined
       ? { chatSessionOptions: { ...args.chatSessionOptions } }
-      : {})
+      : {}),
+    ...(args.launchEnv !== undefined ? { launchEnv: { ...args.launchEnv } } : {})
   }
 }

@@ -15,6 +15,7 @@ import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
 import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
+import { BotTerminalMenuItems } from '../../bots/BotTerminalMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
@@ -204,6 +205,15 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             model={agentMenu}
             runLaunch={launchAgentRow}
           />
+          {!sharedBot ? (
+            <BotTerminalMenuItems
+              bot={bot}
+              workspaceId={worktreeId}
+              groupId={resolvedGroupId}
+              model={agentMenu}
+              onFocusTerminal={queueTerminalTabFocusAfterNewTabMenuClose}
+            />
+          ) : null}
           <DropdownMenuSeparator />
         </>
       ) : null}

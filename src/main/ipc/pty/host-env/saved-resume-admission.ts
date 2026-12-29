@@ -23,6 +23,7 @@ import {
   keysMayMatch,
   terminalConversationKey
 } from '../../../native-chat/conversation-adoption/structured-conversation-key'
+import { isBotTerminalLaunchEnvKey } from '../../../../shared/bots/bot-terminal'
 
 export type ResumeSpawnArgs = {
   connectionId?: string | null
@@ -168,9 +169,8 @@ export function dropAgentLaunch(args: ResumeSpawnArgs): void {
     args.env = Object.fromEntries(
       Object.entries(args.env).filter(
         ([key, value]) =>
-          key !== 'ORCA_AGENT_LAUNCH_TOKEN' &&
-          key !== 'ORCA_SEQUENCED_STARTUP_COMMAND' &&
-          key !== 'ORCA_SEQUENCED_STARTUP_SCRIPT' &&
+          !/^ORCA_(AGENT_LAUNCH_TOKEN|SEQUENCED_STARTUP_(COMMAND|SCRIPT))$/.test(key) &&
+          !isBotTerminalLaunchEnvKey(key) &&
           agentEnv[key] !== value
       )
     )

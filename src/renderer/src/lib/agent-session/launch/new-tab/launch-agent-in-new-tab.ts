@@ -161,22 +161,24 @@ function openAgentInNewTab(
   }
   const buildStartup = (
     agentLaunchChoices = readAgentLaunchPreferencesForWorktree(store, worktreeId).agentLaunchChoices
-  ) =>
-    planLaunchAgentStartupPrompt({
-      base: resolveAgentStartupPlanInputs({
-        agent,
-        settings: { ...store.settings, agentLaunchChoices },
-        agentArgs,
-        sessionOptions,
-        sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
-        platform: resolvedLaunchPlatform,
-        shell: queuedShell,
-        isRemote
-      }),
+  ) => {
+    const base = resolveAgentStartupPlanInputs({
+      agent,
+      settings: { ...store.settings, agentLaunchChoices },
+      agentArgs,
+      sessionOptions,
+      sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
+      platform: resolvedLaunchPlatform,
+      shell: queuedShell,
+      isRemote
+    })
+    return planLaunchAgentStartupPrompt({
+      base: args.launchEnv ? { ...base, agentEnv: { ...base.agentEnv, ...args.launchEnv } } : base,
       prompt: trimmedPrompt,
       promptDelivery,
       isFollowupPath
     })
+  }
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {

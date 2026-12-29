@@ -31,6 +31,7 @@ import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/da
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { preserveBotTerminalMarker } from '../../../bots/terminal/bot-terminal-launch'
 
 export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
@@ -246,27 +247,26 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    const resumedRecord =
-      resumeStartup && 'resumeProviderSession' in resumeStartup
-        ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
-        : undefined
+    const saved = session?.sleepingAgentSessionsByPaneKey?.[paneKey]
+    const hasResume = Boolean(resumeStartup && 'resumeProviderSession' in resumeStartup)
+    const resumedRecord = hasResume ? saved : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
     const resume = trackPaneResume(resumeStartup, trigger.reboot?.onResume)
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
-    const fallbackLaunchAgent = tab.launchAgent ?? trigger.fallbackLaunchAgent
-    if (resumeStartup === undefined && fallbackLaunchAgent) {
+    const agent = tab.launchAgent ?? trigger.fallbackLaunchAgent
+    if (resumeStartup === undefined && agent) {
       let workspace
       try {
         workspace = await resolveLaunchScope()
-        agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, {
-          agent: fallbackLaunchAgent
-        })
+        const fresh = await this.resolveMobileSessionTerminalCommand(workspace, { agent })
+        const prev = trigger.preKillLaunchConfig ?? saved?.launchConfig
+        agentStartup = preserveBotTerminalMarker(prev, fresh)
       } catch {
         // Disabled/unresolvable agents fall back to a tappable shell; runtime repair errors still refuse rather than hide failure under an agent icon.
         if (workspace) {
-          this.resolveAgentLaunchRuntime(workspace, fallbackLaunchAgent)
+          this.resolveAgentLaunchRuntime(workspace, agent)
         }
       }
     }
@@ -296,6 +296,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(trigger.launchToken ? { launchToken: trigger.launchToken } : {}),
           ...(trigger.presentation ? { presentation: trigger.presentation } : {}),
           launchAgent: agentStartup.launchAgent ?? tab.launchAgent,
+          allowBotTerminal: true,
           // Restore admission must authorize resumes too.
           ...('resumeProviderSession' in agentStartup
             ? {

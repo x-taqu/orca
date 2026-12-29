@@ -34,6 +34,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 type ReplacedPaneStopState = {
   replacesCodexPtyId?: string
   preKillResume?: NonNullable<RestoredPaneTrigger['preKillResume']>
+  preKillLaunchConfig?: RestoredPaneTrigger['preKillLaunchConfig']
 }
 
 /** Main's stop of a terminal it replaces in its pane, and the start that replaces it. */
@@ -118,6 +119,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       trackAsWindowStart: true,
       ...(stopState?.replacesCodexPtyId ? { replacesPtyId: stopState.replacesCodexPtyId } : {}),
       ...(stopState?.preKillResume ? { preKillResume: stopState.preKillResume } : {}),
+      ...(stopState?.preKillLaunchConfig
+        ? { preKillLaunchConfig: stopState.preKillLaunchConfig }
+        : {}),
       ...(command.launchAgent ? { fallbackLaunchAgent: command.launchAgent } : {})
     })
     const resumedNothing = (): void =>
@@ -239,12 +243,14 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
               : {})
           }
         : undefined
-    if (!movesCodexAccount && !preKillResume) {
+    const fallbackLaunchConfig = !preKillResume && pty.launchConfig ? pty.launchConfig : undefined
+    if (!movesCodexAccount && !preKillResume && !fallbackLaunchConfig) {
       return undefined
     }
     return {
       ...(movesCodexAccount ? { replacesCodexPtyId: pty.ptyId } : {}),
-      ...(preKillResume ? { preKillResume } : {})
+      ...(preKillResume ? { preKillResume } : {}),
+      ...(fallbackLaunchConfig ? { preKillLaunchConfig: fallbackLaunchConfig } : {})
     }
   }
 
