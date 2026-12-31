@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from '../../shared/runtime/bun-aot-fork-policy'
 import { MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
@@ -120,6 +121,9 @@ function publishPolicy(scopeKey: string | null, policy: BunAotRolloutPolicy): vo
 }
 
 export function startBunAotPolicyLiveUpdates(): void {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    return
+  }
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()

@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../app-lifecycle/app-environment'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from './bun-aot-fork-policy'
 
 export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
 export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
@@ -31,7 +32,7 @@ export function getInstalledBunAotRuntimePath(): string | null {
 export function resolveDesktopBunAotRuntimePath(
   env: NodeJS.ProcessEnv = process.env
 ): string | null {
-  if (env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }
   const installed = getInstalledBunAotRuntimePath()

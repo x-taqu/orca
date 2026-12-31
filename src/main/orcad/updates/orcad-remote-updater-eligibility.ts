@@ -30,6 +30,7 @@ import type {
 } from './orcad-remote-updater-staging'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
+import { FORK_DISABLES_UPSTREAM_UPDATES } from '../../updater/releases/updater-fork-policy'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -174,6 +175,9 @@ export function orcadRemoteUpdaterLaunchArch(launch: {
   supervised?: boolean
   managed: boolean
 }): LinuxServerArch | null {
+  if (FORK_DISABLES_UPSTREAM_UPDATES) {
+    return null
+  }
   return launch.supervisorOwned && !launch.managed
     ? asLinuxServerArch(launch.platform, launch.arch)
     : null
@@ -189,7 +193,9 @@ export async function configureOrcadRemoteUpdaterForLaunch(
 ): Promise<boolean> {
   const markManualStandalone = (): void => {
     if (!launch.managed) {
-      if (launch.supervisorOwned || launch.supervised) {
+      if (FORK_DISABLES_UPSTREAM_UPDATES) {
+        setRemoteServerUpdaterUnavailable('upstream-updates-disabled')
+      } else if (launch.supervisorOwned || launch.supervised) {
         setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
       } else {
         setRemoteServerUpdaterUnavailable('manual-service-update-required')

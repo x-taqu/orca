@@ -5,6 +5,7 @@ import { mainSessionFetch } from '../network/main-session-fetch'
 
 export type BunAotDownloadErrorCode =
   | 'aborted'
+  | 'fork_disabled'
   | 'http_error'
   | 'checksum_missing'
   | 'checksum_invalid'
@@ -23,6 +24,19 @@ export class BunAotDownloadError extends Error {
     this.code = code
     this.httpStatus = httpStatus
   }
+}
+
+export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
+  if (error instanceof BunAotDownloadError) {
+    if (error.code === 'http_error' && error.httpStatus !== undefined) {
+      return `http_${String(error.httpStatus)}`
+    }
+    if (error.code === 'checksum_missing' && error.httpStatus !== undefined) {
+      return `checksum_http_${String(error.httpStatus)}`
+    }
+    return error.code
+  }
+  return 'unknown'
 }
 
 export const MAX_DOWNLOAD_ATTEMPTS = 3

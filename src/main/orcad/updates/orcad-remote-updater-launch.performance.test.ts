@@ -3,6 +3,9 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+vi.mock('../../updater/releases/updater-fork-policy', () => ({
+  FORK_DISABLES_UPSTREAM_UPDATES: false
+}))
 import { resetRemoteServerUpdaterForTests } from '../../runtime/hosts/management/remote-server-updater'
 import { configureOrcadRemoteUpdaterForLaunch } from './orcad-remote-updater-eligibility'
 

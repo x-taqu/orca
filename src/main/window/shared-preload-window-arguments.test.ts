@@ -1,5 +1,8 @@
 import type * as Owner from '../../shared/backend/desktop-core-owner-switch'
 import { afterEach, expect, it, vi } from 'vitest'
+vi.mock('../../shared/runtime/bun-aot-fork-policy', () => ({
+  FORK_DISABLES_BUN_AOT_RUNTIME: false
+}))
 import { BUN_AOT_RUNTIME_ACTIVE_ARGUMENT } from '../../shared/runtime/bun-aot-runtime-contract'
 import {
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
