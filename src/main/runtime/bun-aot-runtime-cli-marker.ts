@@ -1,5 +1,6 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from '../../shared/runtime/bun-aot-fork-policy'
 import {
   releaseAssetPolicyChannelForAppVersion,
   type ReleaseAssetPolicyChannel
@@ -16,7 +17,7 @@ export async function syncBunAotCliMarker(options: {
   binaryPresent: boolean
 }): Promise<void> {
   const markerPath = bunAotCliEnabledMarkerPath(options.userDataPath, options.appVersion)
-  if (options.enabled && options.binaryPresent) {
+  if (!FORK_DISABLES_BUN_AOT_RUNTIME && options.enabled && options.binaryPresent) {
     await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
     await writeFile(markerPath, '1\n').catch(() => {})
   } else {

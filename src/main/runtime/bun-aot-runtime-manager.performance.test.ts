@@ -2,6 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+vi.mock('../../shared/runtime/bun-aot-fork-policy', () => ({
+  FORK_DISABLES_BUN_AOT_RUNTIME: false
+}))
 import { setInstalledBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { BunAotRuntimeManager, bunAotRuntimeInstallPath } from './bun-aot-runtime-manager'
 

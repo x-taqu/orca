@@ -15,6 +15,31 @@ const AGENTS_OWNED_LINE =
   'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.'
 const AGENTS_OWNED_LINE_PRESERVED =
   'Orca writes CLAUDE.md and bot.json; edits to them are replaced. This file is yours to edit.'
+const AGENTS_SOUL_RULE =
+  '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.'
+const AGENTS_SOUL_RULE_V1_4_315 =
+  '- SOUL.md says who you are and how you work. Change it only when your owner asks.'
+const AGENTS_SOUL_RULES = [AGENTS_SOUL_RULE, AGENTS_SOUL_RULE_V1_4_315] as const
+
+function generatedAgentsTextWithSoulRule(
+  bot: Bot,
+  allowDirectEdit: boolean,
+  preserveAgentsMd: boolean,
+  soulRule: string
+): string {
+  return [
+    `# ${bot.name}`,
+    '',
+    `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
+    '',
+    soulRule,
+    '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
+    allowDirectEdit ? AGENTS_MEMORY_RULE_DIRECT_EDIT : AGENTS_MEMORY_RULE,
+    '',
+    preserveAgentsMd ? AGENTS_OWNED_LINE_PRESERVED : AGENTS_OWNED_LINE,
+    ''
+  ].join('\n')
+}
 
 /** The AGENTS.md Orca writes for `bot` under each memory policy, by whether edits are direct. */
 export function generatedAgentsText(
@@ -22,18 +47,7 @@ export function generatedAgentsText(
   allowDirectEdit: boolean,
   preserveAgentsMd: boolean
 ): string {
-  return [
-    `# ${bot.name}`,
-    '',
-    `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
-    '',
-    '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.',
-    '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
-    allowDirectEdit ? AGENTS_MEMORY_RULE_DIRECT_EDIT : AGENTS_MEMORY_RULE,
-    '',
-    preserveAgentsMd ? AGENTS_OWNED_LINE_PRESERVED : AGENTS_OWNED_LINE,
-    ''
-  ].join('\n')
+  return generatedAgentsTextWithSoulRule(bot, allowDirectEdit, preserveAgentsMd, AGENTS_SOUL_RULE)
 }
 
 /** A preserved AGENTS.md that is the owner's: present, and not exactly what Orca wrote. */
@@ -47,9 +61,12 @@ export function isPreservedAgentsText(bot: Bot, path: string, text: string): boo
 
 /** Whether `text` is some AGENTS.md Orca itself generated for this bot, unchanged since. */
 export function isGeneratedAgentsText(bot: Bot, text: string): boolean {
-  return [false, true].some((allowDirectEdit) =>
-    [false, true].some(
-      (preserveAgentsMd) => generatedAgentsText(bot, allowDirectEdit, preserveAgentsMd) === text
+  return AGENTS_SOUL_RULES.some((soulRule) =>
+    [false, true].some((allowDirectEdit) =>
+      [false, true].some(
+        (preserveAgentsMd) =>
+          generatedAgentsTextWithSoulRule(bot, allowDirectEdit, preserveAgentsMd, soulRule) === text
+      )
     )
   )
 }

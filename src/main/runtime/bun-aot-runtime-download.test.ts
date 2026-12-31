@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
+vi.mock('../../shared/runtime/bun-aot-fork-policy', () => ({
+  FORK_DISABLES_BUN_AOT_RUNTIME: false
+}))
 import { resolveBunAotRolloutPlatform } from './bun-aot-rollout-platform'
 import {
   BunAotDownloadError,

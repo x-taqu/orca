@@ -5,13 +5,18 @@ import {
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from '../../shared/runtime/bun-aot-fork-policy'
 import type { Store } from '../persistence/loading-store/store'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
 import {
   getActiveBunAotRolloutPolicy,
   onBunAotRolloutPolicyUpdated
 } from '../runtime/bun-aot-rollout-policy-live-update'
-import { createBunAotCliMarkerSync, resolveBunAotTarget } from '../runtime/bun-aot-runtime-download'
+import {
+  createBunAotCliMarkerSync,
+  resolveBunAotTarget,
+  revokeAllBunAotCliMarkers
+} from '../runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../runtime/bun-aot-runtime-boot'
 import {
   createInitialEarlyBunAotSafetyState,
@@ -21,9 +26,7 @@ import {
   resolveBunAotCliRevokeScope,
   runBunAotBootPreparation,
   shouldReadBunAotAtBoot,
-  syncStoreBunAotRolloutEnrolled,
-  type EarlyBunAotSafetyState,
-  type PreparedBunAotBootOutcome
+  syncStoreBunAotRolloutEnrolled
 } from '../runtime/bun-aot-runtime-early-safety'
 import {
   applyBunAotLivePolicyUpdate,
@@ -42,25 +45,15 @@ import {
   trackBunAotRuntimeBootOutcome
 } from '../runtime/bun-aot-runtime-manager'
 import { sendToAllFullWindows } from '../window/app-window-routing'
+import type {
+  BunAotRuntimeBootState,
+  BunAotRuntimeLifecycleController
+} from './bun-aot-runtime-boot-state'
 import { isFullTrustUIRenderer } from './ui'
 
-type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
+let bootState: BunAotRuntimeBootState | null = null
 
-type BootState = EarlyBunAotSafetyState & {
-  manager: BunAotRuntimeManager | null
-  lifecycle: LifecycleController | null
-  lifecycleStarted: boolean
-  handlersRegistered: boolean
-  bootTracked: boolean
-  checkedAtBoot: boolean
-  hydrateCachedPolicy: (() => Promise<void>) | null
-  resourcesPath: string | undefined
-  preparePromise: Promise<PreparedBunAotBootOutcome>
-}
-
-let bootState: BootState | null = null
-
-function getOrCreateBootState(store: Store): BootState {
+function getOrCreateBootState(store: Store): BunAotRuntimeBootState {
   if (bootState) {
     return bootState
   }
@@ -72,7 +65,7 @@ function getOrCreateBootState(store: Store): BootState {
     appVersion,
     isPackaged: app.isPackaged
   })
-  const state: BootState = {
+  const state: BunAotRuntimeBootState = {
     ...createInitialEarlyBunAotSafetyState(),
     manager: null,
     lifecycle: null,
@@ -100,7 +93,7 @@ function getOrCreateBootState(store: Store): BootState {
   return state
 }
 
-function getOrCreateManager(state: BootState, store: Store): BunAotRuntimeManager {
+function getOrCreateManager(state: BunAotRuntimeBootState, store: Store): BunAotRuntimeManager {
   state.manager ??= new BunAotRuntimeManager(app.getPath('userData'), app.getVersion(), {
     resourcesPath: state.resourcesPath,
     getRolloutState: () => {
@@ -139,6 +132,11 @@ export async function prepareBunAotRuntimeForBoot(store: Store): Promise<boolean
 /** Starts pruning, update pre-staging, boot self-heal, and boot telemetry once telemetry is ready. */
 export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotRuntimeManager> {
   const state = getOrCreateBootState(store)
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    state.failureMarkerChecked = true
+    void revokeAllBunAotCliMarkers(app.getPath('userData'))
+    return getOrCreateManager(state, store)
+  }
   const { boot, decision } = await state.preparePromise
   const manager = getOrCreateManager(state, store)
   const bootEnrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
@@ -182,7 +180,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       isEnabled,
       getRevokeScope
     })
-    const lifecycle = createBunAotRuntimeLifecycleController({
+    const lifecycle: BunAotRuntimeLifecycleController = createBunAotRuntimeLifecycleController({
       userDataPath,
       appVersion,
       resourcesPath: state.resourcesPath,

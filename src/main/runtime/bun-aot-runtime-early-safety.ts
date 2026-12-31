@@ -7,6 +7,7 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from '../../shared/runtime/bun-aot-fork-policy'
 import type { Store } from '../persistence/loading-store/store'
 import { readInstallId } from '../telemetry/install-id'
 import {
@@ -38,6 +39,9 @@ export function evaluateStoreBunAotRollout(
   store: Store,
   policy: BunAotRolloutPolicy | null
 ): BunAotRolloutDecision {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    return { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: false }
+  }
   const target = resolveBunAotTarget()
   if (!target) {
     return { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: false }
@@ -57,7 +61,11 @@ export function shouldReadBunAotAtBoot(options: {
   appVersion: string
   isPackaged: boolean
 }): boolean {
-  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' || resolveBunAotTarget() === null) {
+  if (
+    FORK_DISABLES_BUN_AOT_RUNTIME ||
+    process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+    resolveBunAotTarget() === null
+  ) {
     return false
   }
   const settings = options.store.getSettings()
@@ -131,7 +139,7 @@ export function scheduleBunAotPolicyLiveUpdates(options: {
   isPackaged: boolean
   onWillQuit: (cleanup: () => void) => void
 }): void {
-  if (!options.isPackaged) {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME || !options.isPackaged) {
     return
   }
   const start = (): void => {

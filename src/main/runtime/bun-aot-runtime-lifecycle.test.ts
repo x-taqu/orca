@@ -1,7 +1,10 @@
 import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+vi.mock('../../shared/runtime/bun-aot-fork-policy', () => ({
+  FORK_DISABLES_BUN_AOT_RUNTIME: false
+}))
 import {
   createBunAotRuntimeLifecycleController,
   pruneBunAotRuntimes

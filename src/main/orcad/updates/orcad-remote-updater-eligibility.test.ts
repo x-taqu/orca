@@ -11,7 +11,10 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('../../updater/releases/updater-fork-policy', () => ({
+  FORK_DISABLES_UPSTREAM_UPDATES: false
+}))
 import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
   classifyStandaloneOrcadInstall,

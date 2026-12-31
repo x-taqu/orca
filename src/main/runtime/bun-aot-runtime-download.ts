@@ -2,6 +2,7 @@ import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
 import { bunAotSqliteLibraryPath } from '../../shared/runtime/bun-aot-sqlite-library'
+import { FORK_DISABLES_BUN_AOT_RUNTIME } from '../../shared/runtime/bun-aot-fork-policy'
 import {
   getReleaseRepoForChannel,
   getVersionChannel,
@@ -21,26 +22,14 @@ import {
   DEFAULT_READ_IDLE_TIMEOUT_MS,
   isRetriableHttpStatus,
   RETRY_BACKOFF_MS,
+  sanitizeBunAotTelemetryErrorCode,
   streamBinaryWithRetries,
   throwIfAborted,
   waitForRetryDelay,
   type BunAotDownloadErrorCode
 } from './bun-aot-runtime-stream'
 
-export { BunAotDownloadError, type BunAotDownloadErrorCode }
-
-export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
-  if (error instanceof BunAotDownloadError) {
-    if (error.code === 'http_error' && error.httpStatus !== undefined) {
-      return `http_${String(error.httpStatus)}`
-    }
-    if (error.code === 'checksum_missing' && error.httpStatus !== undefined) {
-      return `checksum_http_${String(error.httpStatus)}`
-    }
-    return error.code
-  }
-  return 'unknown'
-}
+export { BunAotDownloadError, sanitizeBunAotTelemetryErrorCode, type BunAotDownloadErrorCode }
 
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
 export type SupportedBunAotArch = 'arm64' | 'x64'
@@ -49,6 +38,9 @@ export function resolveBunAotTarget(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
 ): { platform: SupportedBunAotPlatform; arch: SupportedBunAotArch } | null {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    return null
+  }
   if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {
     return null
   }
@@ -122,6 +114,9 @@ export async function resolveAvailableBunAotBinary(options: {
   resourcesPath?: string
   platform?: NodeJS.Platform
 }): Promise<{ path: string; bundled: boolean } | null> {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    return null
+  }
   const platform = options.platform ?? process.platform
   const bundledPath = bunAotRuntimeBundledPath(options.resourcesPath, platform)
   if (bundledPath && (await isUsableBunAotBinary(bundledPath, platform))) {
@@ -184,6 +179,12 @@ type BunAotFileDownload = {
 export async function downloadAndVerifyBunAotBinary(
   options: BunAotFileDownload & { platform: SupportedBunAotPlatform }
 ): Promise<{ downloadedBytes: number; totalBytes: number }> {
+  if (FORK_DISABLES_BUN_AOT_RUNTIME) {
+    throw new BunAotDownloadError(
+      'fork_disabled',
+      'Bun AOT runtime downloads are disabled in this build.'
+    )
+  }
   if (options.platform === 'darwin') {
     // First, so an installed binary always has its library.
     await downloadAndVerifyFile({
